@@ -23,7 +23,7 @@ Agents, CLIs and daemons held real API keys in env. A prompt-injected agent or a
 
 ## Choice
 
-Each role's env holds `wsk_` + base32(HMAC-SHA256(gate key, role, name)): stable across restarts and rotations. `credvault gate` holds the real keys in memory and runs `mitmdump`, one listener per role, upstream to the role's egress proxy. The addon ([sentinel swap](../how-it-works/sentinel-swap.md)) ends TLS only on keyed vendor hosts and swaps a sentinel in a header, the query or the body. A sentinel on another role or host: 403 and an alert. Every swap and refusal is an audit line with the `keyId`. Other hosts pass as opaque tunnels, no CA needed. Priorities: one owner for a key's life > reuse outside wren > one policy file > little code.
+Each role's env holds a sentinel, `wsk_` + base32(HMAC-SHA256(gate key, role, name)): stable across restarts and rotations. `credvault gate` keeps the real keys in memory and runs `mitmdump`, one listener per role, upstream to the role's egress proxy. The addon swaps a sentinel only on keyed vendor hosts; other hosts pass as opaque tunnels ([sentinel swap](../how-it-works/sentinel-swap.md)). A wrong role or host: 403, an alert and an audit line. Priorities: one owner for a key's life > reuse outside wren > one policy file > little code.
 
 ## When to switch
 

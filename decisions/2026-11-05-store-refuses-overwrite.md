@@ -22,7 +22,7 @@ An agent wrote `CLOUDFLARE_API_TOKEN` twice with wrong values; env file and SSM 
 
 ## Choice
 
-`put` on a name with another value throws `WouldReplace` (name, held length, where; no value). The same value is no replace. Code that owns a name (a refresh, the projection, a push that kept history) says `replace: true`; a grep lists every one. Surfaces ask in two phases: refuse and describe, then the same command with `--confirm`. A second key of a vendor is a new vault address, never a put on the old one; a new secret at a held address needs `previous`. `remove` on SSM copies the value to `removed/NAME` first: SSM's delete takes every version. Priorities: no key lost without a yes > re-mints run with no person > one rule in one place > few caller changes.
+`put` refuses a different value on a held name with `WouldReplace` (name, held length, where; no value); the same value passes. Code that owns a name (refresh, projection, a history push) passes `replace: true`; a grep lists each. Surfaces confirm in two phases: refuse and describe, then `--confirm`. A second vendor key gets a new address; a new secret at a held address needs `previous`. SSM `remove` copies to `removed/NAME` first, since SSM's delete takes every version. Priorities: no key lost without a yes > re-mints run with no person > one rule in one place > few caller changes.
 
 ## When to switch
 
