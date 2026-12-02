@@ -32,5 +32,5 @@ Credential injection at an egress proxy (TLS-terminating forward proxy with a to
 ## Used by
 
 <!-- used-by: made by record.mjs --write; do not edit -->
-- [Key gate: processes hold sentinels; mitmproxy swaps in the key on its vendor hosts](../decisions/2026-11-08-key-gate-sentinels.md)
+- [Sentinel swap: mitmproxy puts the real key in on vendor hosts](../decisions/2026-11-08-key-gate-sentinels.md)
 <!-- /used-by -->
