@@ -25,7 +25,7 @@ Each card in `decisions/` is one hard-to-change choice (an ADR). This page is th
 ## Data
 
 - **AQ-10 Store of record** SSM: a SecureString per env name, a parameter per credential and history site, a JSON row per API key [truth](decisions/2026-09-22-shared-store-is-truth.md), [keys](decisions/2026-10-19-api-keys-in-the-vault.md). Env-named keys fill only their name [out of ring](decisions/2026-11-05-env-named-keys-out-of-ring.md). Local file: a copy.
-- **AQ-11 Tenant isolation** One IAM role; an STS session tagged `owner` reaches only its own path [owners](decisions/2026-09-30-owners-tag-scoped-sessions.md). Each app has its own Keychain item, path and env prefix [seal](decisions/2026-09-22-sealed-file-keychain-key.md).
+- **AQ-11 Tenant isolation** ABAC: one IAM role; an STS session tagged `owner` reaches only its own path [owners](decisions/2026-09-30-owners-tag-scoped-sessions.md). Each app has its own Keychain item, path and env prefix [seal](decisions/2026-09-22-sealed-file-keychain-key.md).
 - **AQ-12 Format changes** Credentials and keys are zod schemas; new fields are optional. Vault names are frozen: a rename strands data [seal](decisions/2026-09-22-sealed-file-keychain-key.md).
 
 ## Outside

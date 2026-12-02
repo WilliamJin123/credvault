@@ -16,7 +16,7 @@ One app serves many owners; one owner's code must not read another's secrets.
 ## Options
 
 - A role per owner: IAM work for each new owner.
-- One role; the session tag names the owner; the policy scopes by `aws:PrincipalTag/owner`. (picked)
+- ABAC: one role; the STS session tag names the owner; the policy scopes by `aws:PrincipalTag/owner`. (picked)
 
 ## Choice
 

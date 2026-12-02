@@ -16,7 +16,7 @@ Every use of a secret must be on record, and an edit to the record must show.
 ## Options
 
 - Signatures per use: the reader holds the signing key.
-- A hash chain per line, plus tripwire credentials. (picked)
+- A hash chain per line, plus canary credentials (honeytokens). (picked)
 
 ## Choice
 
