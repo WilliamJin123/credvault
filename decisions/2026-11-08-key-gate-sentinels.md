@@ -1,5 +1,5 @@
 ---
-title: "Key gate: processes hold sentinels; mitmproxy swaps in the key on its vendor hosts"
+title: "Sentinel swap: mitmproxy puts the real key in on vendor hosts"
 status: current
 date: 2026-11-08
 area: Trust

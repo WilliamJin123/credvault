@@ -1,5 +1,5 @@
 ---
-title: "At rest: AES-256-GCM sealed file, seal key in the macOS Keychain, one item per app"
+title: "AES-256-GCM sealed file; seal key in the macOS Keychain"
 status: current
 date: 2026-09-22
 area: Trust

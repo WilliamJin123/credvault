@@ -1,5 +1,5 @@
 ---
-title: "API keys are vault rows; env names are a one-way projection in ring order"
+title: "API keys as vault rows; env names a one-way projection"
 status: current
 date: 2026-10-19
 area: Data

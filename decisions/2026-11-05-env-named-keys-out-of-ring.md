@@ -1,5 +1,5 @@
 ---
-title: "A key with its own env name and no purpose is in no ring"
+title: "Key rings: a key with its own env name joins no ring"
 status: current
 date: 2026-11-05
 area: Data

@@ -1,5 +1,5 @@
 ---
-title: "Many owners, one IAM role: an STS session tagged `owner`, scoped by the policy"
+title: "STS session tags: many owners on one IAM role, scoped by policy"
 status: current
 date: 2026-09-30
 area: Trust

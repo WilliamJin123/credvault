@@ -1,5 +1,5 @@
 ---
-title: "Read relay: a loopback proxy to a residential vendor; its login stays in the gate"
+title: "Read relay: loopback proxy to a residential vendor inside the gate"
 status: current
 date: 2026-11-11
 area: Trust

@@ -1,5 +1,5 @@
 ---
-title: "No silent overwrite: the store refuses another value unless the caller says `replace`"
+title: "No silent overwrite: a new value needs an explicit `replace`"
 status: current
 date: 2026-11-05
 area: Data

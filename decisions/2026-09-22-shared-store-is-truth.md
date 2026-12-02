@@ -1,5 +1,5 @@
 ---
-title: "SSM is the truth; the local file is the offline copy, re-read only on change"
+title: "SSM as source of truth; local file is the offline copy"
 status: current
 date: 2026-09-22
 area: Data

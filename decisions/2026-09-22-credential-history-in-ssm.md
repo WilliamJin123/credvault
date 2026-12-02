@@ -1,5 +1,5 @@
 ---
-title: "History: one SSM parameter per site, a version per change; a push saves the old state first"
+title: "SSM versions as history: one parameter per site, old state saved first"
 status: current
 date: 2026-09-22
 area: Data
