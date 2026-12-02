@@ -8,6 +8,8 @@ No browser, no UI. The tool that signs in (a browser agent, a worker) reads from
 npm install credvault
 ```
 
+Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice in `decisions/`).
+
 ## What is in it
 
 | Piece | What it does |

@@ -1,0 +1,36 @@
+---
+title: "Sentinel swap: mitmproxy ends TLS on keyed hosts and replaces a stand-in with the real key"
+covers: [src/gate/plan.ts, src/gate/run.ts, gate/addon.py]
+verified: c69315d
+---
+## In one line
+
+A process holds `wsk_…` in place of a key. Its proxy is the gate's mitmproxy listener for its role. On a keyed vendor host the addon finds the sentinel and puts the real key in; on any other host the request is an opaque tunnel.
+
+## The pattern
+
+Credential injection at an egress proxy (TLS-terminating forward proxy with a token-swap step). Same idea as a secrets sidecar. Reference: [mitmproxy, upstream mode and allow_hosts](https://docs.mitmproxy.org/stable/concepts-modes/).
+
+## How it works here
+
+1. **Plan.** `plan.ts` reads each role's names from the config. A keyed name becomes `sentinel(gateKey, role, name)` = `wsk_` + 28 base32 chars of HMAC-SHA256(gate key, `role/name`). The gate key is in the Keychain. The map is sentinel → {role, name, value, hosts}.
+2. **Hosts.** `VENDOR_HOSTS` per vendor (`exa` → `api.exa.ai`), or `hosts` in the config. The union per role becomes mitmproxy's `allow_hosts` regex: only those hosts get TLS ended.
+3. **Role file.** Each role's env file in the gate dir holds sentinels, never values. A restart or rotation does not change them: the HMAC input is role and name.
+4. **Start.** `run.ts` spawns `mitmdump` with one `--mode upstream:<role's egress proxy>@127.0.0.1:<port>` per role. The map goes in on fd 3, read once; values never touch disk.
+5. **CA.** mitmproxy makes it in `<dir>/ca/`. The gate writes `ca.pem` (`NODE_EXTRA_CA_CERTS`) and `ca-bundle.pem` = system roots + CA (`SSL_CERT_FILE`).
+6. **Swap.** Per request the addon scans headers, query and a body ≤1 MB for `wsk_[a-z2-7]{28}`. The listening port names the role. Every sentinel found must be known, for this role and for this host; else 403 for the whole request.
+7. **Audit.** Each use or refusal is one JSON line on fd 4 (name, roles, host, path; never a value). The gate writes a `fileAudit` line with the `keyId`; a refusal also alerts.
+
+## Edge cases
+
+- **No CA on a client.** It fails only on keyed hosts; all others pass opaque.
+- **Sentinel to an unkeyed host.** Not intercepted, so it leaves as is. It is worthless there.
+- **Body over 1 MB.** Not scanned; a sentinel in it is not swapped and the vendor refuses it.
+- **Same name, two roles.** Two sentinels, each swapped only on its role's port.
+- **Spend.** A key used on its own vendor for the wrong job passes; caps are a separate job.
+
+## Used by
+
+<!-- used-by: made by record.mjs --write; do not edit -->
+- [Key gate: processes hold sentinels; mitmproxy swaps in the key on its vendor hosts](../decisions/2026-11-08-key-gate-sentinels.md)
+<!-- /used-by -->
