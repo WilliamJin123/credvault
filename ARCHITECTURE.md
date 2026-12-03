@@ -56,4 +56,6 @@ The mechanisms the cards name, explained step by step.
 
 <!-- timeline: made by record.mjs --write; do not edit -->
 
+Every choice as problem → card: [TIMELINE.md](TIMELINE.md).
+
 <!-- /timeline -->
