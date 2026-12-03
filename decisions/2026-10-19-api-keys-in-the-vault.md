@@ -15,7 +15,11 @@ Vendors have many keys (per owner, purpose, spend state). Flat env names (`EXA_A
 
 ## Options
 
-Not recorded.
+- A: a key is a vault row (owner, purposes, status, cap, previous); env names are a one-way projection (picked): one ring order, drift listed by id.
+- B: flat env names (`EXA_API_KEY_3`): no tooling, but no owner, purpose, history or audit.
+- C: a gateway that holds the keys and rotates them (LiteLLM key manager): rotation built in, but a proxy in every call and LLM-only.
+
+Backfilled 12-03 from the card's own constraints; the design docs kept no comparison.
 
 ## Choice
 

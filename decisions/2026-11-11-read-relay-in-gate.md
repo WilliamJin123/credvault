@@ -15,7 +15,11 @@ A locked role's signed-out reads must leave by a residential IP, not the home IP
 
 ## Options
 
-Not recorded.
+- A: a loopback proxy inside the gate to a residential vendor, sticky port per session, bytes logged (picked): the role never holds the vendor login.
+- B: give the role the proxy URL with credentials: no gate code, but the secret leaves the gate.
+- C: read from a cloud egress IP: free, but datacenter IPs get blocked on signed-out reads.
+
+Backfilled 12-03 from the card's own constraints; the design docs kept no comparison.
 
 ## Choice
 
