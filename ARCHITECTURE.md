@@ -17,7 +17,7 @@ Each card in `decisions/` is one hard-to-change choice (an ADR). This page is th
 - **AQ-3 Invariants** Values never go into argv, logs or errors; listings hold names only [seal](decisions/2026-09-22-sealed-file-keychain-key.md). No value is replaced without `replace` [overwrite](decisions/2026-11-05-store-refuses-overwrite.md). A push that cannot keep the old state writes nothing [history](decisions/2026-09-22-credential-history-in-ssm.md).
 - **AQ-4 Durable execution** N/A: no jobs.
 - **AQ-5 Queues and claims** No job queue. Retry spool: a refused SSM write waits in `unshared` (memory or a 0600 file) until the next put or `share()` [truth](decisions/2026-09-22-shared-store-is-truth.md).
-- **AQ-6 Ordering and mutual exclusion** GAP: SSM has no conditional put; two writers in one second both pass [overwrite](decisions/2026-11-05-store-refuses-overwrite.md).
+- **AQ-6 Ordering and mutual exclusion** Optimistic: a new name is created with `Overwrite: false`; an update checks the version SSM returns, `WriteRaced` on a gap, the other value kept in history [version check](decisions/2026-12-03-ssm-write-version-check.md).
 - **AQ-7 Leases and dead-worker recovery** N/A: no workers. The app's launchd runs the gate [gate](decisions/2026-11-08-key-gate-sentinels.md).
 - **AQ-8 Dead letters** No DLQ: a write SSM refuses stays in the `unshared` spool; if the shared value changed meanwhile, `share()` throws `WouldReplace` unless `replace` is set [truth](decisions/2026-09-22-shared-store-is-truth.md).
 - **AQ-9 Idempotent retries** A put of the same value is no replace [overwrite](decisions/2026-11-05-store-refuses-overwrite.md).

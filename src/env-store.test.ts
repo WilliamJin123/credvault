@@ -5,6 +5,7 @@ import {
   DeleteParameterCommand,
   DescribeParametersCommand,
   GetParametersCommand,
+  ParameterAlreadyExists,
   PutParameterCommand,
   type SSMClient,
 } from "@aws-sdk/client-ssm";
@@ -24,6 +25,7 @@ import {
   unsharedFile,
   upsertDotenv,
   WouldReplace,
+  WriteRaced,
 } from "./env-store.js";
 
 describe("dotenv helpers", () => {
@@ -150,17 +152,25 @@ describe("ssm store", () => {
     const params = new Map<string, { value: string; description: string; version: number }>();
     const sent: string[] = [];
     const decrypted: string[] = [];
+    /** A write by another machine, landed between this store's read and its write. */
+    let beforeNextPut: (() => void) | undefined;
     const send = async (cmd: unknown) => {
       sent.push((cmd as object).constructor.name);
       const input = (cmd as { input: Record<string, unknown> }).input;
       if (cmd instanceof PutParameterCommand) {
         const name = input.Name as string;
+        const other = beforeNextPut;
+        beforeNextPut = undefined;
+        other?.();
+        if (params.has(name) && !input.Overwrite)
+          throw new ParameterAlreadyExists({ message: "exists", $metadata: {} });
+        const version = (params.get(name)?.version ?? 0) + 1;
         params.set(name, {
           value: input.Value as string,
           description: input.Description as string,
-          version: (params.get(name)?.version ?? 0) + 1,
+          version,
         });
-        return {};
+        return { Version: params.get(name)?.version ?? version };
       }
       if (cmd instanceof DescribeParametersCommand)
         return {
@@ -176,8 +186,9 @@ describe("ssm store", () => {
           Parameters: (input.Names as string[]).flatMap((Name) => {
             const p = params.get(Name);
             if (!p) return [];
+            if (!input.WithDecryption) return [{ Name, Version: p.version }];
             decrypted.push(Name.split("/").pop() ?? "");
-            return [{ Name, Value: p.value }];
+            return [{ Name, Value: p.value, Version: p.version }];
           }),
         };
       if (cmd instanceof DeleteParameterCommand) {
@@ -186,7 +197,10 @@ describe("ssm store", () => {
       }
       throw new Error("unexpected command");
     };
-    return { ssm: { send } as unknown as SSMClient, params, sent, decrypted };
+    const race = (fn: () => void) => {
+      beforeNextPut = fn;
+    };
+    return { ssm: { send } as unknown as SSMClient, params, sent, decrypted, race };
   };
 
   it("refuses a replace, and a remove keeps the last value under removed/", async () => {
@@ -206,6 +220,37 @@ describe("ssm store", () => {
     expect(await store.remove("TOKEN")).toBe(false);
     // The name is free again.
     await store.put("TOKEN", "third-3");
+  });
+
+  it("a write between read and write: a create judges again, an update says WriteRaced (AQ-6)", async () => {
+    const f = fakeSsm();
+    const store = ssmEnvStore(f.ssm, "/app/config");
+    const land = (value: string) => () => {
+      const p = f.params.get("/app/config/NAME");
+      f.params.set("/app/config/NAME", {
+        value,
+        description: "no expiry",
+        version: (p?.version ?? 0) + 1,
+      });
+    };
+    // create: Overwrite false loses to the other create, then the guard sees its value
+    f.race(land("theirs"));
+    await expect(store.put("NAME", "mine")).rejects.toBeInstanceOf(WouldReplace);
+    expect(f.params.get("/app/config/NAME")?.value).toBe("theirs");
+    // the same value created by the other writer passes
+    f.params.delete("/app/config/NAME");
+    f.race(land("same"));
+    await store.put("NAME", "same");
+    expect(f.params.get("/app/config/NAME")).toMatchObject({ value: "same", version: 2 });
+    // update: the put lands, the version gap names the race; the other value is version 3 in history
+    f.race(land("theirs-2"));
+    const err = await store.put("NAME", "mine-2", { replace: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteRaced);
+    expect(err).toMatchObject({ key: "NAME", expected: 3, got: 4 });
+    expect(JSON.stringify(err)).not.toContain("theirs");
+    // no race: no error
+    await store.put("NAME", "mine-3", { replace: true });
+    expect(f.params.get("/app/config/NAME")).toMatchObject({ value: "mine-3", version: 5 });
   });
 
   it("lists names and expiry without decrypting, and reads values only on all/get", async () => {

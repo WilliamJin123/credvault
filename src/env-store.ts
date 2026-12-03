@@ -11,6 +11,7 @@ import {
   DeleteParameterCommand,
   DescribeParametersCommand,
   GetParametersCommand,
+  ParameterAlreadyExists,
   ParameterNotFound,
   PutParameterCommand,
   type SSMClient,
@@ -78,6 +79,25 @@ export class WouldReplace extends Error {
   ) {
     super(`${key} already holds another value in ${where}; nothing was written`);
     this.name = "WouldReplace";
+  }
+}
+
+/**
+ * The put landed, but another write landed between its read and its write (SSM has no update-if-version).
+ * The other value is not lost: it is version `expected` to `got - 1` in the name's history. Holds no value.
+ */
+export class WriteRaced extends Error {
+  constructor(
+    readonly key: string,
+    /** The version this put expected to make: the read version + 1. */
+    readonly expected: number,
+    /** The version SSM gave it. */
+    readonly got: number,
+  ) {
+    super(
+      `${key}: another write landed between read and write; this put is version ${got}, not ${expected}; the other is in its history`,
+    );
+    this.name = "WriteRaced";
   }
 }
 
@@ -179,6 +199,14 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
   // again only once the listing (which reads no value) shows it changed.
   const known = new Map<string, { stamp: string; value: string }>();
   const stampOf = (e: EnvListing) => `${e.version ?? ""}@${e.updatedAt ?? ""}`;
+  const versions = new Map<string, number>();
+  /** 0 when absent. No KMS decrypt. */
+  const versionOf = async (name: string) => {
+    const r = await ssm.send(
+      new GetParametersCommand({ Names: [path(name)], WithDecryption: false }),
+    );
+    return r.Parameters?.[0]?.Version ?? 0;
+  };
   const readNow = async (names: string[]) => {
     const out: Record<string, string> = {};
     for (let i = 0; i < names.length; i += 10) {
@@ -189,7 +217,10 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
         }),
       );
       for (const p of r.Parameters ?? [])
-        if (p.Name && p.Value !== undefined) out[p.Name.slice(prefix.length + 1)] = p.Value;
+        if (p.Name && p.Value !== undefined) {
+          out[p.Name.slice(prefix.length + 1)] = p.Value;
+          if (p.Version) versions.set(p.Name.slice(prefix.length + 1), p.Version);
+        }
     }
     return out;
   };
@@ -227,24 +258,53 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
     get: async (name) => (await getMany([name]))[name] ?? null,
     async put(name, value, o) {
       if (!value) throw new Error(`env store: ${name} is empty`);
-      // Read, then write: SSM has no put-if-equal. Two writers in one second can both pass.
-      if (!o?.replace) guard(name, value, (await getMany([name]))[name], o);
-      listed = null;
-      known.delete(name);
-      await patient(() =>
-        ssm.send(
-          new PutParameterCommand({
-            Name: path(name),
-            Value: value,
-            // Always said, so a re-mint without an expiry clears the old one.
-            Description: describe(o),
-            Type: "SecureString",
-            // Past 4 KB (a service-account JSON) SSM needs the advanced tier; this picks it only then.
-            Tier: "Intelligent-Tiering",
-            Overwrite: true,
-          }),
-        ),
-      );
+      // Optimistic check (AQ-6): SSM has no update-if-version. A new name is created with Overwrite false,
+      // SSM's one atomic condition; an update compares the version SSM returns with the read version + 1.
+      for (;;) {
+        // version without a decrypt; the value only when the guard needs it and the cached one is older
+        let read = await versionOf(name);
+        if (!o?.replace && read) {
+          const k = known.get(name);
+          let held = k && k.stamp.split("@")[0] === String(read) ? k.value : undefined;
+          if (held === undefined) {
+            versions.delete(name);
+            held = (await readNow([name]))[name];
+            read = held === undefined ? 0 : (versions.get(name) ?? read);
+          }
+          guard(name, value, held, o);
+        }
+        listed = null;
+        known.delete(name);
+        const write = (overwrite: boolean) =>
+          patient(() =>
+            ssm.send(
+              new PutParameterCommand({
+                Name: path(name),
+                Value: value,
+                // Always said, so a re-mint without an expiry clears the old one.
+                Description: describe(o),
+                Type: "SecureString",
+                // Past 4 KB (a service-account JSON) SSM needs the advanced tier; this picks it only then.
+                Tier: "Intelligent-Tiering",
+                Overwrite: overwrite,
+              }),
+            ),
+          );
+        if (read === 0) {
+          try {
+            await write(false);
+            return;
+          } catch (err) {
+            if (!(err instanceof ParameterAlreadyExists)) throw err;
+            // created by another writer since the read: judge again against its value
+            continue;
+          }
+        }
+        const r = await write(true);
+        if (r.Version !== undefined && r.Version !== read + 1)
+          throw new WriteRaced(name, read + 1, r.Version);
+        return;
+      }
     },
     async remove(name) {
       // SSM's delete takes every version. The last value goes to `removed/NAME` first;

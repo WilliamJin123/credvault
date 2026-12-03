@@ -70,6 +70,7 @@ export {
   unsharedFile,
   upsertDotenv,
   WouldReplace,
+  WriteRaced,
 } from "./env-store.js";
 export {
   allowHostsRegex,

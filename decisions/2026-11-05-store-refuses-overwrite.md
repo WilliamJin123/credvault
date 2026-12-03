@@ -26,4 +26,4 @@ An agent wrote `CLOUDFLARE_API_TOKEN` twice with wrong values; env file and SSM 
 
 ## When to switch
 
-Not recorded. Gap: SSM has no conditional put; two writers in the same second both pass.
+Not recorded. The read-then-write race: [version check](2026-12-03-ssm-write-version-check.md).
