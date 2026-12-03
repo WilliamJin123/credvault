@@ -8,7 +8,7 @@ No browser, no UI. The tool that signs in (a browser agent, a worker) reads from
 npm install credvault
 ```
 
-Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice in `decisions/`).
+Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice in `decisions/`). A new hard-to-change choice gets a card in the same commit (skill `canon:architecture-record`); `git push` names stale cards.
 
 ## What is in it
 

@@ -2,6 +2,9 @@
 # CI's first gates before a push: lint/format and types. Every red CI run so far
 # was one of these. Fix with `pnpm biome check --write $(peers files)`; skip with --no-verify.
 set -e
+# Architecture record: name cards whose covered code changed. Warns, never blocks (owner, 12-03).
+R="$HOME/Documents/wren_automation/canon/topics/architecture-record/checks/record.mjs"
+[ -f "$R" ] && [ -d decisions ] && node "$R" . --stale </dev/null >&2 || true
 pnpm -s lint
 # Typecheck queues on the Mac's checks lock (one tsc at a time, as the gates do); CI and a run that
 # already holds the lock skip it.
