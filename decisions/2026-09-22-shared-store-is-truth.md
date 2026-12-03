@@ -6,7 +6,7 @@ area: Data
 replaces: []
 replaced_by: []
 covers: [src/credentials.ts, src/env-store.ts]
-verified: c69315d
+verified: 86151c9
 sources: [commit 052c266, commit 1488794, commit 4375595, commit 9757bf6]
 ---
 ## Problem

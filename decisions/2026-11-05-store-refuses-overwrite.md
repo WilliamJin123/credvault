@@ -6,7 +6,7 @@ area: Data
 replaces: []
 replaced_by: []
 covers: [src/env-store.ts, src/keys.ts]
-verified: c69315d
+verified: 86151c9
 sources: [designs/2026-11-05-no-silent-overwrite.md]
 ---
 ## Problem
