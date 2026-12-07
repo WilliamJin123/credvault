@@ -5,7 +5,7 @@
  * argv, logs or errors.
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import {
   DeleteParameterCommand,
@@ -16,6 +16,7 @@ import {
   PutParameterCommand,
   type SSMClient,
 } from "@aws-sdk/client-ssm";
+import { writeAtomic } from "./file-write.js";
 
 /** SSM throttles writes at a few a second; a push of thirty keys backs off and goes on rather than dying. */
 async function patient<T>(
@@ -510,9 +511,7 @@ export function unsharedFile(path: string): Unshared {
     }
   };
   const write = (names: string[]) => {
-    const tmp = `${path}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify([...new Set(names)].sort())}\n`, { mode: 0o600 });
-    renameSync(tmp, path);
+    writeAtomic(path, `${JSON.stringify([...new Set(names)].sort())}\n`);
   };
   return {
     names: read,
@@ -544,9 +543,7 @@ export function envFileStore(path: string, env: NodeJS.ProcessEnv = process.env)
     return out;
   };
   const write = (out: string[]) => {
-    const tmp = `${file}.tmp`;
-    writeFileSync(tmp, out.length ? `${out.join("\n")}\n` : "", { mode: 0o600 });
-    renameSync(tmp, file);
+    writeAtomic(file, out.length ? `${out.join("\n")}\n` : "");
   };
   /** The file without `name`'s line and expiry comment; where the line was, or -1. */
   const without = (name: string) => {

@@ -1,0 +1,26 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// 12-07: two writers shared `credentials.json.tmp`; the vault ended with 4 stray bytes and every login failed
+describe("vault file writes", () => {
+  it("keeps every put from 4 processes writing at once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cv-race-"));
+    const file = join(dir, "credentials.json");
+    const src = new URL("./credentials.ts", import.meta.url).pathname;
+    const script = `import { fileCredentials } from ${JSON.stringify(src)};
+const s = fileCredentials(${JSON.stringify(file)});
+for (let i = 0; i < 15; i++) await s.put(\`p\${process.argv.at(-1)}-\${i}\`, { username: "u", password: "p".repeat(400) });`;
+    const run = (n: number) =>
+      new Promise<void>((ok, bad) => {
+        const c = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script, String(n)], { stdio: "inherit" });
+        c.on("exit", (code) => (code === 0 ? ok() : bad(new Error(`writer ${n} exit ${code}`))));
+      });
+    await Promise.all([0, 1, 2, 3].map(run));
+    const sites = Object.keys(JSON.parse(readFileSync(file, "utf8")).sites);
+    expect(sites).toHaveLength(60);
+    expect(readdirSync(dir).filter((f) => f.endsWith(".tmp") || f.endsWith(".lock"))).toEqual([]);
+  }, 60_000);
+});

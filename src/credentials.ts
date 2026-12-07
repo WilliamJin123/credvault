@@ -4,12 +4,12 @@
  * a sealed 0600 JSON file on a laptop, env entries in a container. Read at
  * the moment a login needs it, never carried on a plan or in a memo.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { type Cipher, isSealed, plainCipher } from "./cipher.js";
+import { withFileLock, writeAtomic } from "./file-write.js";
 import type { CredentialHistory } from "./history.js";
 
 const expandHome = (p: string) => (p.startsWith("~/") ? `${homedir()}${p.slice(1)}` : p);
@@ -145,25 +145,24 @@ export function fileCredentials(path: string, cipher: Cipher = plainCipher): Cre
       return read().sites[site] ?? null;
     },
     async put(site, cred) {
-      const data = { sites: { ...read().sites, [site]: credentialSchema.parse(cred) } };
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      const tmp = `${file}.tmp`;
-      writeFileSync(tmp, cipher.seal(JSON.stringify(data, null, 2)), { mode: 0o600 });
-      renameSync(tmp, file);
-      cached = null;
+      const parsed = credentialSchema.parse(cred);
+      await withFileLock(file, () => {
+        const data = { sites: { ...read().sites, [site]: parsed } };
+        writeAtomic(file, cipher.seal(JSON.stringify(data, null, 2)));
+        cached = null;
+      });
     },
     async list() {
       return Object.keys(read().sites);
     },
     async remove(site) {
-      const { [site]: had, ...rest } = read().sites;
-      if (!had) return false;
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      const tmp = `${file}.tmp`;
-      writeFileSync(tmp, cipher.seal(JSON.stringify({ sites: rest }, null, 2)), { mode: 0o600 });
-      renameSync(tmp, file);
-      cached = null;
-      return true;
+      return withFileLock(file, () => {
+        const { [site]: had, ...rest } = read().sites;
+        if (!had) return false;
+        writeAtomic(file, cipher.seal(JSON.stringify({ sites: rest }, null, 2)));
+        cached = null;
+        return true;
+      });
     },
   };
 }
@@ -469,10 +468,7 @@ export function versionsFile(path: string): SeenVersions {
       const all = read();
       if (version === null) delete all[site];
       else all[site] = version;
-      mkdirSync(dirname(path), { recursive: true });
-      const tmp = `${path}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 });
-      renameSync(tmp, path);
+      writeAtomic(path, JSON.stringify(all));
     },
   };
 }
