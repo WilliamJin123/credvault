@@ -10,7 +10,7 @@ pnpm -s lint
 # already holds the lock skip it.
 set --
 if [ -z "${CI:-}" ] && [ -z "${CHECKS_LOCKED:-}" ]; then
-  LOCK=/tmp/wren_automation-checks.lock
+  LOCK=/tmp/peers-checks.lock
   lockf -s -t 0 "$LOCK" true || echo "==> waiting for another gate run to finish"
   set -- lockf -s "$LOCK"
 fi
