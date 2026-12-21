@@ -29,7 +29,7 @@
     "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
     "prepare": "git config core.hooksPath .githooks || true && pnpm build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run src",
+    "test": "vitest run src scripts",
     "lint": "biome check --error-on-warnings .",
     "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm test"
   },
