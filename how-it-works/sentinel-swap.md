@@ -1,7 +1,7 @@
 ---
 title: "Sentinel swap: mitmproxy ends TLS on keyed hosts and replaces a stand-in with the real key"
 covers: [src/gate/plan.ts, src/gate/run.ts, gate/addon.py]
-verified: c69315d
+verified: 6721a5f
 ---
 ## In one line
 
