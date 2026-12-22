@@ -4,7 +4,7 @@ A library and CLI for the credentials an automation signs in with: logins, API k
 
 - **At rest:** a sealed local file (key in the Keychain) in front of AWS SSM, the shared truth.
 - **Use:** every use is a line in a hash-chained audit. The key gate keeps real API keys out of processes.
-- **Users:** autobrowse, wren and the desk import it; no UI.
+- **Users:** autobrowse imports it; no UI.
 
 Each card in `decisions/` is one hard-to-change choice (an ADR). This page is the Q&A index; each answer links the current card.
 
