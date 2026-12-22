@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import { parse, setLines } from "./secrets.mjs";
 
@@ -35,4 +40,22 @@ test("parse names a bare secret VALUE", () => {
     VALUE: "-----BEGIN KEY-----\nabc\n-----END KEY-----",
   });
   assert.deepEqual(parse(""), {});
+});
+
+test("set changes and deletes an exported line, and it stays exported", () => {
+  const text = "export A=old\nexport B=gone\nC=1\n";
+  assert.equal(
+    setLines(text, ["A==new", "!B"], {}, "D"),
+    "# before D: export A=old\nexport A=new\nC=1\n",
+  );
+});
+
+test("run keeps its own PATH when the source sets one", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "secrets-")), "profile.txt");
+  writeFileSync(file, 'export KEY=longsecret\nexport PATH="$HOME/none:$PATH"\n');
+  const tool = fileURLToPath(new URL("./secrets.mjs", import.meta.url));
+  const out = execFileSync("node", [tool, "run", file, "--", 'echo "got $KEY"'], {
+    encoding: "utf8",
+  });
+  assert.equal(out, "got [KEY]\n");
 });

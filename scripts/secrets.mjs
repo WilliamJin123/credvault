@@ -70,7 +70,7 @@ export function setLines(text, changes, env, day = new Date().toISOString().slic
   let out = text;
   for (const c of changes) {
     if (c.startsWith("!")) {
-      out = out.replace(new RegExp(`^${c.slice(1)}=.*\\n?`, "m"), "");
+      out = out.replace(new RegExp(`^(?:export +)?${c.slice(1)}=.*\\n?`, "m"), "");
       continue;
     }
     const drop = c.startsWith("-");
@@ -82,8 +82,9 @@ export function setLines(text, changes, env, day = new Date().toISOString().slic
     const value =
       given !== null && given !== undefined && /[\s#]/.test(given) ? JSON.stringify(given) : given;
     if (value === undefined) throw new Error(`$${m[2]} is not set`);
-    const line = new RegExp(`^${key}=.*$`, "m");
-    const kept = (old) => `# before ${day}: ${old}${value === null ? "" : `\n${key}=${value}`}`;
+    const line = new RegExp(`^(export +)?${key}=.*$`, "m");
+    const kept = (old, word = "") =>
+      `# before ${day}: ${old}${value === null ? "" : `\n${word}${key}=${value}`}`;
     if (line.test(out)) out = out.replace(line, kept);
     else if (value !== null) out = `${out.replace(/\n*$/, "\n")}${key}=${value}\n`;
   }
@@ -113,7 +114,8 @@ if (import.meta.url === `file://${process.argv[1]}` && cmd === "set") {
     // one argument: a shell string; several: each stays whole (a quoted ask, `sh -c '<script>'`)
     const [file, ...args] = argv.length === 1 ? ["sh", "-c", argv[0]] : argv;
     const child = spawn(file, args, {
-      env: { ...process.env, ...values, SECRETS_SOURCE: source },
+      // A shell startup file sets PATH in shell words; taken as text it would hide every program.
+      env: { ...process.env, ...values, PATH: process.env.PATH, SECRETS_SOURCE: source },
       stdio: ["inherit", "pipe", "pipe"],
     });
     // Whole lines only, so a value split across two reads is still masked.
