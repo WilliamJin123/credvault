@@ -28,3 +28,11 @@ test("set quotes a value with a space or a hash", () => {
   assert.equal(setLines("A=1\n", ["A==two words"], {}, "D"), '# before D: A=1\nA="two words"\n');
   assert.deepEqual(parse(setLines("", ["A==k #note"], {}, "D")), { A: "k #note" });
 });
+
+test("parse names a bare secret VALUE", () => {
+  assert.deepEqual(parse("hunter2-long\n"), { VALUE: "hunter2-long" });
+  assert.deepEqual(parse("-----BEGIN KEY-----\nabc\n-----END KEY-----"), {
+    VALUE: "-----BEGIN KEY-----\nabc\n-----END KEY-----",
+  });
+  assert.deepEqual(parse(""), {});
+});

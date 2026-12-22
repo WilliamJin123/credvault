@@ -27,7 +27,9 @@ export function parse(text) {
   }
   // Node's own rules, the ones `process.loadEnvFile` reads with at runtime: a bare value keeps
   // its inner spaces and ends at an inline `# note`.
-  return { ...parseEnv(t) };
+  const values = { ...parseEnv(t) };
+  // One bare secret (a password, a private key, a JSON list) has no name of its own: VALUE.
+  return t && !Object.keys(values).length ? { VALUE: t } : values;
 }
 
 /** `text` with every value of 6+ characters replaced by its key's name, longest first. */
