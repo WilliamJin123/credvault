@@ -16,10 +16,11 @@ Credential injection at an egress proxy (TLS-terminating forward proxy with a to
 1. **Plan.** `plan.ts` reads each role's names from the config. A keyed name becomes `sentinel(gateKey, role, name)` = `wsk_` + 28 base32 chars of HMAC-SHA256(gate key, `role/name`). The gate key is in the Keychain. The map is sentinel → {role, name, value, hosts}.
 2. **Hosts.** `VENDOR_HOSTS` per vendor (`exa` → `api.exa.ai`), or `hosts` in the config. The union per role becomes mitmproxy's `allow_hosts` regex: only those hosts get TLS ended.
 3. **Role file.** Each role's env file in the gate dir holds sentinels, never values. A restart or rotation does not change them: the HMAC input is role and name.
-4. **Start.** `run.ts` spawns `mitmdump` with one `--mode upstream:<role's egress proxy>@127.0.0.1:<port>` per role. The map goes in on fd 3, read once; values never touch disk.
+4. **Start.** `run.ts` spawns `mitmdump` with one `--mode` per role: `upstream:<role's egress proxy>@127.0.0.1:<port>`, or `regular@127.0.0.1:<port>` for a role with no `upstream`. The map goes in on fd 3, read once; values never touch disk.
 5. **CA.** mitmproxy makes it in `<dir>/ca/`. The gate writes `ca.pem` (`NODE_EXTRA_CA_CERTS`) and `ca-bundle.pem` = system roots + CA (`SSL_CERT_FILE`).
 6. **Swap.** Per request the addon scans headers, query and a body ≤1 MB for `wsk_[a-z2-7]{28}`. The listening port names the role. Every sentinel found must be known, for this role and for this host; else 403 for the whole request.
-7. **Audit.** Each use or refusal is one JSON line on fd 4 (name, roles, host, path; never a value). The gate writes a `fileAudit` line with the `keyId`; a refusal also alerts.
+7. **Way out.** With an egress proxy, that proxy decides which hosts pass. With none, the addon resolves the host, refuses private, loopback and link-local addresses, and dials the address it checked, so a second DNS answer cannot change it. A refusal alerts.
+8. **Audit.** Each use or refusal is one JSON line on fd 4 (name, roles, host, path; never a value). The gate writes a `fileAudit` line with the `keyId`; a refusal also alerts.
 
 ## Edge cases
 

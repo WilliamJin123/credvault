@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allowHostsRegex, gateConfigSchema, layer, planGate, SENTINEL, sentinel } from "./plan.js";
-import { auditLine } from "./run.js";
+import { auditLine, modeOf } from "./run.js";
 
 const KEY = Buffer.alloc(32, 7);
 const config = gateConfigSchema.parse({
@@ -88,6 +88,14 @@ describe("planGate", () => {
         b: { port: 4772, upstream: "http://127.0.0.1:1" },
       }),
     ).toThrow(/taken/);
+  });
+
+  it("leaves through the role's egress proxy, or straight out with none", () => {
+    expect(modeOf({ port: 4772, upstream: "http://127.0.0.1:1" })).toBe(
+      "upstream:http://127.0.0.1:1@127.0.0.1:4772",
+    );
+    const { roles } = gateConfigSchema.parse({ ...config, roles: { w: { port: 4772 } } });
+    expect(modeOf(roles.w as { port: number })).toBe("regular@127.0.0.1:4772");
   });
 
   it("audits a use with the key id and no value", () => {

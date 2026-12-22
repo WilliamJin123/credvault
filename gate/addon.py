@@ -1,8 +1,11 @@
 # credvault key gate: mitmproxy addon. Swaps a sentinel for its real key on the key's hosts only.
 # fd 3 in: the map (JSON, read once). fd 4 out: one JSON line per sentinel seen. Values never go out.
+import asyncio
+import ipaddress
 import json
 import os
 import re
+import socket
 
 from mitmproxy import http
 
@@ -32,6 +35,40 @@ def _emit(**e) -> None:
 
 def _deny(flow: http.HTTPFlow, why: str) -> None:
     flow.response = http.Response.make(403, f"credvault gate: {why}\n".encode(), {"content-type": "text/plain"})
+
+
+def _public(ip: str) -> bool:
+    a = ipaddress.ip_address(ip.split("%", 1)[0])
+    a = getattr(a, "ipv4_mapped", None) or a
+    return a.is_global and not a.is_multicast
+
+
+async def server_connect(data) -> None:
+    # A role with no egress proxy: public addresses only (SSRF). The checked address is the one dialed.
+    server = data.server
+    if server.via:
+        return
+    host, port = server.address[:2]
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        server.error = f"cannot resolve {host}: {e}"
+        return
+    ips = sorted((ai[4][0] for ai in found if _public(ai[4][0])), key=lambda ip: ":" in ip)
+    if ips:
+        server.address = (ips[0], port)
+        server.asked_address = (host, port)
+        return
+    role = PORTS.get(data.client.sockname[1]) if data.client.sockname else None
+    server.error = "credvault gate: private address"
+    _emit(t="deny", name="no key", key_role=None, role=role, host=host, path="", why="private address")
+
+
+def server_connected(data) -> None:
+    # Name back in place of the address, or mitmproxy opens a new connection per request.
+    was = getattr(data.server, "asked_address", None)
+    if was:
+        data.server.__dict__["address"] = was
 
 
 def request(flow: http.HTTPFlow) -> None:

@@ -35,8 +35,8 @@ const NAME_GLOB = /^[A-Z*][A-Z0-9_*]*$/;
 const roleSchema = z.object({
   /** The port this role's processes send through (`HTTPS_PROXY`). */
   port: z.number().int().min(1024).max(65535),
-  /** The role's own egress proxy (smokescreen): every request leaves through it. */
-  upstream: z.string().url(),
+  /** The role's own egress proxy (smokescreen): every request leaves through it. None: straight out. */
+  upstream: z.string().url().optional(),
   /** Names the role holds as sentinels. */
   keys: z.array(z.string().regex(NAME_GLOB)).default([]),
   /** Names the role holds as they are (`NUM_EXA`, a URL). Never a key. */

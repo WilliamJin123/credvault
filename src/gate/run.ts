@@ -112,6 +112,10 @@ export interface GateOptions {
   onDeny?: (e: GateEvent) => void;
 }
 
+/** mitmdump's listener for one role: through its egress proxy, or straight out. */
+export const modeOf = (r: { port: number; upstream?: string | undefined }) =>
+  `${r.upstream ? `upstream:${r.upstream}` : "regular"}@127.0.0.1:${r.port}`;
+
 /** Writes the role files and the CA bundle, starts mitmdump; returns once it runs. */
 export async function gate(config: GateConfig, o: GateOptions = {}): Promise<RunningGate> {
   const { service, account } = config.keychain;
@@ -129,7 +133,7 @@ export async function gate(config: GateConfig, o: GateOptions = {}): Promise<Run
   if (!keyed.length) throw new Error("no role holds a key: nothing to gate");
   const args = [
     "-q",
-    ...keyed.flatMap(([, r]) => ["--mode", `upstream:${r.upstream}@127.0.0.1:${r.port}`]),
+    ...keyed.flatMap(([, r]) => ["--mode", modeOf(r)]),
     "--set",
     `confdir=${confdir}`,
     "--set",
