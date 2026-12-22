@@ -43,24 +43,23 @@ export function mask(text, values) {
 const isSsm = (source) => /^\/[\w/-]+$/.test(source) && !source.startsWith("/Users");
 
 function load(source) {
-  const text =
-    isSsm(source)
-      ? execFileSync(
-          "aws",
-          [
-            "ssm",
-            "get-parameter",
-            "--name",
-            source,
-            "--with-decryption",
-            "--query",
-            "Parameter.Value",
-            "--output",
-            "text",
-          ],
-          { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-        )
-      : readFileSync(source, "utf8");
+  const text = isSsm(source)
+    ? execFileSync(
+        "aws",
+        [
+          "ssm",
+          "get-parameter",
+          "--name",
+          source,
+          "--with-decryption",
+          "--query",
+          "Parameter.Value",
+          "--output",
+          "text",
+        ],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      )
+    : readFileSync(source, "utf8");
   return parse(text);
 }
 
