@@ -11,12 +11,13 @@ import {
   DeleteParameterCommand,
   DescribeParametersCommand,
   GetParametersCommand,
+  type Parameter,
   ParameterAlreadyExists,
   ParameterNotFound,
   PutParameterCommand,
   type SSMClient,
 } from "@aws-sdk/client-ssm";
-import { writeAtomic } from "./file-write.js";
+import { withFileLock, writeAtomic } from "./file-write.js";
 
 /** SSM throttles writes at a few a second; a push of thirty keys backs off and goes on rather than dying. */
 async function patient<T>(
@@ -117,6 +118,8 @@ function guard(
 export interface EnvStore {
   /** Names, change and expiry times; never values. */
   list(): Promise<EnvListing[]>;
+  /** The listing's rows for these names only; one that does not exist has no row. Never values. */
+  listNames?(names: string[]): Promise<EnvListing[]>;
   get(name: string): Promise<string | null>;
   /** The named entries that exist, in as few round trips as the store allows (SSM: ten a call). */
   getMany(names: string[]): Promise<Record<string, string>>;
@@ -156,9 +159,16 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
   const nameOf = (p: string | undefined) => p?.slice(prefix.length + 1) ?? "";
   const byName = <T extends { name: string }>(rows: T[]) =>
     rows.sort((a, b) => a.name.localeCompare(b.name));
+  type Row = Omit<EnvListing, "expiresAt">;
+  const rowOf = (p: Pick<Parameter, "Name" | "LastModifiedDate" | "Version">): Row => ({
+    name: nameOf(p.Name),
+    updatedAt: p.LastModifiedDate?.toISOString() ?? null,
+    ...(p.Version ? { version: p.Version } : {}),
+  });
   // One command lists several times (credentials, env, needs): one listing a
-  // few seconds serves them all; a write here drops it.
-  let listed: { at: number; rows: Promise<EnvListing[]> } | null = null;
+  // few seconds serves them all; a write here drops it. The seconds count from its end:
+  // thousands of names take half a minute, and a caller meanwhile joins the one under way.
+  let listed: { rows: Promise<EnvListing[]>; doneAt: number | null } | null = null;
   const LIST_REUSE_MS = 5_000;
   const listNow = async () => {
     const out: EnvListing[] = [];
@@ -175,57 +185,68 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
         ),
       );
       for (const p of r.Parameters ?? [])
-        out.push({
-          name: nameOf(p.Name),
-          updatedAt: p.LastModifiedDate?.toISOString() ?? null,
-          ...(p.Version ? { version: p.Version } : {}),
-          expiresAt: expiryOf(p.Description),
-        });
+        out.push({ ...rowOf(p), expiresAt: expiryOf(p.Description) });
       next = r.NextToken;
     } while (next);
     return byName(out);
   };
   const list = async () => {
-    if (!listed || Date.now() - listed.at > LIST_REUSE_MS) {
-      const rows = listNow();
-      listed = { at: Date.now(), rows };
-      rows.catch(() => {
-        listed = null;
-      });
+    if (!listed || (listed.doneAt !== null && Date.now() - listed.doneAt > LIST_REUSE_MS)) {
+      const mine: NonNullable<typeof listed> = { rows: listNow(), doneAt: null };
+      listed = mine;
+      mine.rows.then(
+        () => {
+          mine.doneAt = Date.now();
+        },
+        () => {
+          if (listed === mine) listed = null;
+        },
+      );
     }
     return (await listed.rows).map((r) => ({ ...r }));
   };
+  const TEN = 10; // the most names one GetParameters takes
+  const tens = (names: string[]) =>
+    Array.from({ length: Math.ceil(names.length / TEN) }, (_, i) =>
+      names.slice(i * TEN, (i + 1) * TEN),
+    );
+  // By name, so its cost follows what is asked, not how much the store holds.
+  // No decrypt. GetParameters gives no description, so the expiry is not known here.
+  const stampsOf = async (names: string[]) => {
+    const got = await Promise.all(
+      tens(names).map((ten) =>
+        patient(() =>
+          ssm.send(new GetParametersCommand({ Names: ten.map(path), WithDecryption: false })),
+        ),
+      ),
+    );
+    return got.flatMap((r) => r.Parameters ?? []).map(rowOf);
+  };
   // Every SecureString read is a KMS decrypt, and KMS is billed per request.
   // So each value read is kept with the version it was read at, and read
-  // again only once the listing (which reads no value) shows it changed.
+  // again only once its row (which holds no value) shows it changed.
   const known = new Map<string, { stamp: string; value: string }>();
-  const stampOf = (e: EnvListing) => `${e.version ?? ""}@${e.updatedAt ?? ""}`;
-  const versions = new Map<string, number>();
+  const stampOf = (e: Row) => `${e.version ?? ""}@${e.updatedAt ?? ""}`;
   /** 0 when absent. No KMS decrypt. */
-  const versionOf = async (name: string) => {
-    const r = await ssm.send(
-      new GetParametersCommand({ Names: [path(name)], WithDecryption: false }),
-    );
-    return r.Parameters?.[0]?.Version ?? 0;
-  };
+  const versionOf = async (name: string) => (await stampsOf([name]))[0]?.version ?? 0;
+  /** Decrypts, and keeps each value with the version it came with. */
   const readNow = async (names: string[]) => {
-    const out: Record<string, string> = {};
-    for (let i = 0; i < names.length; i += 10) {
-      const r = await ssm.send(
-        new GetParametersCommand({
-          Names: names.slice(i, i + 10).map(path),
-          WithDecryption: true,
-        }),
+    const out: Record<string, { value: string; version: number }> = {};
+    for (const ten of tens(names)) {
+      const r = await patient(() =>
+        ssm.send(new GetParametersCommand({ Names: ten.map(path), WithDecryption: true })),
       );
       for (const p of r.Parameters ?? [])
         if (p.Name && p.Value !== undefined) {
-          out[p.Name.slice(prefix.length + 1)] = p.Value;
-          if (p.Version) versions.set(p.Name.slice(prefix.length + 1), p.Version);
+          const row = rowOf(p);
+          out[row.name] = { value: p.Value, version: row.version ?? 0 };
+          known.set(row.name, { stamp: stampOf(row), value: p.Value });
         }
     }
     return out;
   };
-  const read = async (names: string[], rows: EnvListing[]) => {
+  /** The names' values; a known one is decrypted again only when `rows` shows it changed. */
+  const read = async (names: string[], rows: Row[]) => {
     const stamps = new Map(rows.map((e) => [e.name, stampOf(e)]));
     const out: Record<string, string> = {};
     const need: string[] = [];
@@ -234,21 +255,20 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
       if (k && k.stamp === stamps.get(n)) out[n] = k.value;
       else need.push(n);
     }
-    if (need.length)
-      for (const [n, v] of Object.entries(await readNow(need))) {
-        out[n] = v;
-        const stamp = stamps.get(n);
-        if (stamp) known.set(n, { stamp, value: v });
-      }
+    for (const [n, v] of Object.entries(await readNow(need))) out[n] = v.value;
     return out;
   };
-  const getMany = async (names: string[]) => read(names, await list().catch(() => []));
+  const getMany = async (names: string[]) => {
+    const had = names.filter((n) => known.has(n));
+    return read(names, had.length ? await stampsOf(had).catch(() => []) : []);
+  };
   return {
     list,
+    listNames: async (names) => (await stampsOf(names)).map((r) => ({ ...r, expiresAt: null })),
     async all() {
       // Fresh, not the reused listing: everything means everything there now.
       const rows = await listNow();
-      listed = { at: Date.now(), rows: Promise.resolve(rows) };
+      listed = { rows: Promise.resolve(rows), doneAt: Date.now() };
       const values = await read(
         rows.map((e) => e.name),
         rows,
@@ -268,9 +288,9 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
           const k = known.get(name);
           let held = k && k.stamp.split("@")[0] === String(read) ? k.value : undefined;
           if (held === undefined) {
-            versions.delete(name);
-            held = (await readNow([name]))[name];
-            read = held === undefined ? 0 : (versions.get(name) ?? read);
+            const now = (await readNow([name]))[name];
+            held = now?.value;
+            read = now ? now.version || read : 0;
           }
           guard(name, value, held, o);
         }
@@ -310,7 +330,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
     async remove(name) {
       // SSM's delete takes every version. The last value goes to `removed/NAME` first;
       // a copy that fails stops the remove.
-      const held = (await readNow([name]))[name];
+      const held = (await readNow([name]))[name]?.value;
       if (held === undefined) return false;
       await patient(() =>
         ssm.send(
@@ -350,6 +370,10 @@ export function memoryEnvStore(initial: Record<string, string> = {}): EnvStore &
     list: async () =>
       Object.keys(values)
         .sort()
+        .map((name) => ({ name, updatedAt: null, expiresAt: expiryOf(expires.get(name)) })),
+    listNames: async (names) =>
+      names
+        .filter((n) => n in values)
         .map((name) => ({ name, updatedAt: null, expiresAt: expiryOf(expires.get(name)) })),
     all: async () =>
       Object.entries(values)
@@ -417,7 +441,7 @@ export function syncedEnvStore(
         }
         sent.push(name);
       }
-      unshared.drop(name);
+      await unshared.drop(name);
     }
     if (refused) throw refused;
     return sent;
@@ -454,10 +478,10 @@ export function syncedEnvStore(
       const checked = { ...o, replace: true };
       await local.put(name, value, checked);
       // Remembered before the shared write: a crash in between still shares it later.
-      unshared.add(name);
+      await unshared.add(name);
       try {
         await shared.put(name, value, checked);
-        unshared.drop(name);
+        await unshared.drop(name);
       } catch (err) {
         throw new Error(
           `${name} kept on this machine only; the shared store refused it (${err instanceof Error ? err.message : String(err)}): the next put or share() sends it`,
@@ -468,7 +492,7 @@ export function syncedEnvStore(
     },
     async remove(name) {
       const [a, b] = await Promise.all([local.remove(name), shared.remove(name)]);
-      unshared.drop(name);
+      await unshared.drop(name);
       return a || b;
     },
   };
@@ -480,11 +504,11 @@ export interface SyncedEnvStore extends EnvStore {
   share(o?: { replace?: boolean }): Promise<string[]>;
 }
 
-/** Names whose last put reached only this machine. Names only, never values. */
+/** Names (env names, or credential sites) whose last put reached only this machine. Never values. */
 export interface Unshared {
   names(): string[];
-  add(name: string): void;
-  drop(name: string): void;
+  add(name: string): void | Promise<void>;
+  drop(name: string): void | Promise<void>;
 }
 
 export function memoryUnshared(): Unshared {
@@ -498,7 +522,8 @@ export function memoryUnshared(): Unshared {
 
 /**
  * Unshared names in a file (a JSON array, 0600), so they outlive the process: a token minted while
- * the shared store refused writes is sent by the next process that reaches it.
+ * the shared store refused writes is sent by the next process that reaches it. Changed under a
+ * lock: a name another process dropped by accident would never be sent.
  */
 export function unsharedFile(path: string): Unshared {
   const read = (): string[] => {
@@ -515,13 +540,14 @@ export function unsharedFile(path: string): Unshared {
   };
   return {
     names: read,
-    add: (n) => {
-      const now = read();
-      if (!now.includes(n)) write([...now, n]);
-    },
-    drop: (n) => {
-      const now = read();
-      if (now.includes(n)) write(now.filter((x) => x !== n));
+    add: (n) =>
+      withFileLock(path, () => {
+        const now = read();
+        if (!now.includes(n)) write([...now, n]);
+      }),
+    async drop(n) {
+      if (!read().includes(n)) return;
+      await withFileLock(path, () => write(read().filter((x) => x !== n)));
     },
   };
 }

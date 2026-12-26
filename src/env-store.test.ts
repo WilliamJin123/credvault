@@ -9,7 +9,7 @@ import {
   PutParameterCommand,
   type SSMClient,
 } from "@aws-sdk/client-ssm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   envFileStore,
   expiring,
@@ -148,6 +148,7 @@ describe("no silent replace", () => {
 
 describe("ssm store", () => {
   /** SSM as a map, speaking the four commands the store sends; `decrypted` counts values read (KMS decrypts). */
+  const changedAt = (version: number) => new Date(Date.UTC(2026, 8, 26, 0, 0, version));
   const fakeSsm = () => {
     const params = new Map<string, { value: string; description: string; version: number }>();
     const sent: string[] = [];
@@ -178,7 +179,7 @@ describe("ssm store", () => {
             Name,
             Description: p.description,
             Version: p.version,
-            LastModifiedDate: new Date(Date.UTC(2026, 8, 26, 0, 0, p.version)),
+            LastModifiedDate: changedAt(p.version),
           })),
         };
       if (cmd instanceof GetParametersCommand)
@@ -186,9 +187,10 @@ describe("ssm store", () => {
           Parameters: (input.Names as string[]).flatMap((Name) => {
             const p = params.get(Name);
             if (!p) return [];
-            if (!input.WithDecryption) return [{ Name, Version: p.version }];
+            const row = { Name, Version: p.version, LastModifiedDate: changedAt(p.version) };
+            if (!input.WithDecryption) return [row];
             decrypted.push(Name.split("/").pop() ?? "");
-            return [{ Name, Value: p.value, Version: p.version }];
+            return [{ ...row, Value: p.value }];
           }),
         };
       if (cmd instanceof DeleteParameterCommand) {
@@ -300,6 +302,50 @@ describe("ssm store", () => {
     expect(await store.get("B")).toBe("3");
   });
 
+  it("asks for named rows and values without listing the store, ten a call", async () => {
+    const f = fakeSsm();
+    const store = ssmEnvStore(f.ssm, "/app/config");
+    const names = Array.from({ length: 12 }, (_, i) => `N${i}`);
+    for (const n of names) await store.put(n, "v");
+    f.sent.length = 0;
+    const rows = (await store.listNames?.([...names, "NONE"])) ?? [];
+    expect(rows.map((r) => r.name)).toEqual(names);
+    expect(f.decrypted).toEqual([]);
+    expect(Object.keys(await store.getMany(names))).toHaveLength(12);
+    expect(await store.get("N3")).toBe("v");
+    expect(f.sent).not.toContain("DescribeParametersCommand");
+    expect(f.decrypted).toHaveLength(12);
+    // The two ways to ask agree, so a version kept from one is the other's too.
+    const strip = (all: typeof rows) =>
+      all.map(({ expiresAt: _, ...row }) => row).sort((a, b) => a.name.localeCompare(b.name));
+    expect(strip(rows)).toEqual(strip(await store.list()));
+  });
+
+  it("a caller joins a listing under way, however long it takes", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeSsm();
+      const slow = {
+        send: async (cmd: unknown) => {
+          if (cmd instanceof DescribeParametersCommand)
+            await new Promise((r) => setTimeout(r, 30_000));
+          return f.ssm.send(cmd as never);
+        },
+      } as unknown as SSMClient;
+      const store = ssmEnvStore(slow, "/app/config");
+      const first = store.list();
+      await vi.advanceTimersByTimeAsync(20_000);
+      const second = store.list();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await Promise.all([first, second]);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await store.list();
+      expect(f.sent).toEqual(["DescribeParametersCommand"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lists once for back-to-back readers, fresh again after a write", async () => {
     const f = fakeSsm();
     const store = ssmEnvStore(f.ssm, "/app/config");
@@ -406,14 +452,14 @@ describe("synced env store", () => {
 });
 
 describe("unshared file", () => {
-  it("keeps names across instances, never values", () => {
+  it("keeps names across instances, never values", async () => {
     const dir = mkdtempSync(join(tmpdir(), "unshared-"));
     const path = join(dir, "unshared.json");
-    unsharedFile(path).add("A");
-    unsharedFile(path).add("B");
-    unsharedFile(path).add("A");
+    await unsharedFile(path).add("A");
+    await unsharedFile(path).add("B");
+    await unsharedFile(path).add("A");
     expect(unsharedFile(path).names()).toEqual(["A", "B"]);
-    unsharedFile(path).drop("A");
+    await unsharedFile(path).drop("A");
     expect(readFileSync(path, "utf8")).toBe('["B"]\n');
     writeFileSync(path, "not json");
     expect(unsharedFile(path).names()).toEqual([]);

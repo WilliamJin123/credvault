@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { type Cipher, isSealed, plainCipher } from "./cipher.js";
+import { memoryUnshared, type Unshared } from "./env-store.js";
 import { withFileLock, writeAtomic } from "./file-write.js";
 import type { CredentialHistory } from "./history.js";
 
@@ -309,6 +310,8 @@ export interface CredentialEnvStore {
   put(name: string, value: string, o?: { replace?: boolean }): Promise<void>;
   /** Names only. With `remove`, a push clears the fields a credential no longer has (used codes, a dropped password). */
   list?(): Promise<{ name: string }[]>;
+  /** The same for the given names only: a push of one site then does not list the whole store. */
+  listNames?(names: string[]): Promise<{ name: string }[]>;
   remove?(name: string): Promise<boolean>;
   /** The named entries that exist; with it, a push keeps what the store held before overwriting it. */
   getMany?(names: string[]): Promise<Record<string, string>>;
@@ -338,26 +341,30 @@ export async function pushCredentials(
   const naming: EnvNaming = o.prefix ? { prefix: o.prefix } : {};
   const chosen = sites?.length ? sites : await local.list();
   const out: { site: string; names: string[] }[] = [];
-  const there =
-    store.list && store.remove ? new Set((await store.list()).map((e) => e.name)) : null;
+  // Listed whole only for a store that cannot list by name.
+  const all =
+    store.remove && !store.listNames && store.list
+      ? new Set((await store.list()).map((e) => e.name))
+      : null;
   for (const site of chosen) {
     const cred = await local.get(site);
     if (!cred) throw new Error(`no credential stored here for ${site}`);
     if (cred.canary) continue;
+    const names = CREDENTIAL_ENV_FIELDS.map((f) => credentialEnvName(site, f, naming));
     if (o.history && store.getMany) {
-      const names = CREDENTIAL_ENV_FIELDS.map((f) => credentialEnvName(site, f, naming));
       const before = await envCredentials(await store.getMany(names), naming).get(site);
       if (before) await o.history.keep(site, before);
     }
     const entries = credentialEnv(site, cred, naming);
     // A push owns its names; what they held is in `history` above.
     for (const e of entries) await store.put(e.name, e.value, { replace: true });
-    if (there && store.remove) {
+    if (store.remove) {
       const kept = new Set(entries.map((e) => e.name));
-      for (const f of CREDENTIAL_ENV_FIELDS) {
-        const name = credentialEnvName(site, f, naming);
-        if (there.has(name) && !kept.has(name)) await store.remove(name);
-      }
+      const gone = names.filter((n) => !kept.has(n));
+      const there = store.listNames
+        ? (await store.listNames(gone)).map((e) => e.name)
+        : gone.filter((n) => all?.has(n));
+      for (const name of there) await store.remove(name);
     }
     await o.history?.keep(site, cred);
     out.push({ site, names: entries.map((e) => e.name) });
@@ -434,13 +441,17 @@ export function layeredCredentials(
   };
 }
 
+type SharedRow = { name: string; updatedAt?: string | null; version?: number };
+
 /**
  * The shared store a synced credential store reads and writes (an `EnvStore` fits).
  * `list` says when each row last changed without reading a value; a store that
  * knows (SSM) is read only when a row changed, one that does not every `ttlMs`.
  */
 export interface SharedCredentialStore extends CredentialEnvStore {
-  list(): Promise<{ name: string; updatedAt?: string | null; version?: number }[]>;
+  list(): Promise<SharedRow[]>;
+  /** The same for the given names only; without it every read lists the whole store. */
+  listNames?(names: string[]): Promise<SharedRow[]>;
   getMany(names: string[]): Promise<Record<string, string>>;
 }
 
@@ -450,7 +461,7 @@ export interface SharedCredentialStore extends CredentialEnvStore {
  */
 export interface SeenVersions {
   get(site: string): string | null;
-  set(site: string, version: string | null): void;
+  set(site: string, version: string | null): void | Promise<void>;
 }
 
 /** `SeenVersions` in a small JSON file (names and change times only, no values). */
@@ -464,12 +475,15 @@ export function versionsFile(path: string): SeenVersions {
   };
   return {
     get: (site) => read()[site] ?? null,
-    set(site, version) {
-      const all = read();
-      if (version === null) delete all[site];
-      else all[site] = version;
-      writeAtomic(path, JSON.stringify(all));
-    },
+    // Locked: two processes that each rewrite the file would undo each other, and a site whose
+    // copy moved on would again claim the version it no longer is.
+    set: (site, version) =>
+      withFileLock(path, () => {
+        const all = read();
+        if (version === null) delete all[site];
+        else all[site] = version;
+        writeAtomic(path, JSON.stringify(all));
+      }),
   };
 }
 
@@ -482,18 +496,24 @@ export interface SyncOptions extends PushOptions {
   onSharedError?: (site: string, err: unknown, during: "read" | "write") => void;
   /** The version the local copy holds, shared across processes; default this process only. */
   versions?: SeenVersions;
+  /**
+   * Sites whose last write is only here (`unsharedFile` keeps them across processes; default this
+   * process only). The copy here answers for them, and the next write that gets through sends them.
+   */
+  unshared?: Unshared;
   now?: () => number;
 }
 
 /**
  * The shared store is the truth; `local` is the offline copy. A read asks
- * the shared store when the site's rows last changed (its listing, no
+ * the shared store when the site's rows last changed (those rows only, no
  * value read) and reads the values only when that moved since the copy
  * was taken: each version is read once, not once per use. Every value
  * read from SSM costs a KMS decrypt, so this is the budget. A store with
  * no change times is read again every `ttlMs`. The copy is refreshed when
  * they differ; when the shared store is slow or down, or lacks the site,
- * `local` answers. A write lands in `local`, then in the shared store.
+ * `local` answers. A write lands in `local`, then in the shared store;
+ * until it is there too the site is `unshared`, and no read replaces it.
  * Canaries never leave `local`. No pull chore: a new machine's first read
  * of a site fills its copy.
  */
@@ -508,6 +528,8 @@ export function syncedCredentials(
   const now = o.now ?? Date.now;
   const seen = new Map<string, { at: number; version: string | null; cred: Credential | null }>();
   const versions = o.versions ?? memoryVersions();
+  const unshared = o.unshared ?? memoryUnshared();
+  const isUnshared = (site: string) => unshared.names().includes(site);
   const withTimeout = <T>(p: Promise<T>): Promise<T> =>
     Promise.race([
       p,
@@ -520,10 +542,15 @@ export function syncedCredentials(
     ]);
   const fieldNames = (site: string) =>
     CREDENTIAL_ENV_FIELDS.map((f) => credentialEnvName(site, f, naming));
-  /** The site's rows and when each changed, from the listing; null when the store keeps no times. */
+  /** The site's rows that exist in the shared store; no value read. */
+  const rowsOf = async (site: string): Promise<SharedRow[]> => {
+    const names = fieldNames(site);
+    if (shared.listNames) return shared.listNames(names);
+    return (await shared.list()).filter((r) => names.includes(r.name));
+  };
+  /** Those rows and when each changed; null when the store keeps no times. */
   const versionOf = async (site: string): Promise<string | null> => {
-    const names = new Set(fieldNames(site));
-    const rows = (await withTimeout(shared.list())).filter((r) => names.has(r.name));
+    const rows = await withTimeout(rowsOf(site));
     if (rows.some((r) => !r.updatedAt)) return null;
     return rows
       .map((r) => `${r.name}@${r.version ?? ""}@${r.updatedAt}`)
@@ -555,10 +582,28 @@ export function syncedCredentials(
     seen.set(site, { at: now(), version, cred });
     return { cred, version };
   };
+  /** One site into the shared store; it stops being unshared unless a newer write landed here meanwhile. */
+  const send = async (site: string): Promise<void> => {
+    const sent = await local.get(site);
+    // Gone from this machine since: nothing is left to send.
+    if (!sent) return unshared.drop(site);
+    await pushCredentials(local, shared, [site], {
+      ...naming,
+      ...(o.history ? { history: o.history } : {}),
+    });
+    if (!isDeepStrictEqual(await local.get(site), sent)) return;
+    await unshared.drop(site);
+    // What was just written is what is there: no read back.
+    const version = await versionOf(site).catch(() => null);
+    if (version) {
+      seen.set(site, { at: now(), version, cred: sent });
+      await versions.set(site, version);
+    }
+  };
   return {
     async get(site) {
       const here = await local.get(site);
-      if (here?.canary) return here;
+      if (here?.canary || (here && isUnshared(site))) return here;
       let there: { cred: Credential | null; version: string | null } | undefined;
       try {
         there = await fromShared(site, here);
@@ -568,32 +613,39 @@ export function syncedCredentials(
       }
       if (!there) return here;
       if (!there.cred) return here;
-      if (!isDeepStrictEqual(here, there.cred)) await local.put(site, there.cred);
-      if (there.version) versions.set(site, there.version);
+      if (!isDeepStrictEqual(here, there.cred)) {
+        // Written here while the shared store was read: that write is the newer one.
+        const newer = await local.get(site);
+        if (newer && !isDeepStrictEqual(newer, here)) return newer;
+        await local.put(site, there.cred);
+      }
+      if (there.version && versions.get(site) !== there.version)
+        await versions.set(site, there.version);
       return there.cred;
     },
     async put(site, cred) {
+      // Marked first: a process that ends in between still leaves the site to be sent.
+      await unshared.add(site);
       await local.put(site, cred);
       // Until the shared store has it, the copy here is not any version there.
       seen.delete(site);
-      versions.set(site, null);
+      await versions.set(site, null);
       try {
-        await pushCredentials(local, shared, [site], {
-          ...naming,
-          ...(o.history ? { history: o.history } : {}),
-        });
+        await send(site);
       } catch (err) {
+        await unshared.add(site);
         if (!o.onSharedError) throw err;
         o.onSharedError(site, err, "write");
         return;
       }
-      // What was just written is what is there: no read back.
-      const version = await versionOf(site).catch(() => null);
-      const kept = await local.get(site);
-      if (version) {
-        seen.set(site, { at: now(), version, cred: kept });
-        versions.set(site, version);
-      }
+      // The shared store answers again: what earlier writes left here goes too.
+      for (const waiting of unshared.names().filter((n) => n !== site))
+        try {
+          await send(waiting);
+        } catch (err) {
+          o.onSharedError?.(waiting, err, "write");
+          break;
+        }
     },
     async list() {
       const here = await local.list();
@@ -612,14 +664,12 @@ export function syncedCredentials(
     },
     async remove(site) {
       seen.delete(site);
-      versions.set(site, null);
+      await versions.set(site, null);
       const here = (await local.remove?.(site)) ?? false;
+      await unshared.drop(site);
       if (!shared.remove) return here;
-      const names = new Set((await shared.list()).map((e) => e.name));
-      const rows = CREDENTIAL_ENV_FIELDS.map((f) => credentialEnvName(site, f, naming)).filter(
-        (n) => names.has(n),
-      );
-      for (const n of rows) await shared.remove(n);
+      const rows = await rowsOf(site);
+      for (const r of rows) await shared.remove(r.name);
       return here || rows.length > 0;
     },
   };
@@ -629,6 +679,9 @@ function memoryVersions(): SeenVersions {
   const m = new Map<string, string>();
   return {
     get: (site) => m.get(site) ?? null,
-    set: (site, v) => (v === null ? m.delete(site) : m.set(site, v)),
+    set(site, v) {
+      if (v === null) m.delete(site);
+      else m.set(site, v);
+    },
   };
 }

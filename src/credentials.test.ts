@@ -1,4 +1,4 @@
-import { mkdtempSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ import {
   syncedCredentials,
   versionsFile,
 } from "./credentials.js";
-import { memoryEnvStore } from "./env-store.js";
+import { memoryEnvStore, memoryUnshared, unsharedFile } from "./env-store.js";
 
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
@@ -230,7 +230,11 @@ describe("credentials", () => {
     // A store that keeps change times, as SSM does.
     const timed = {
       ...shared,
-      list: async () => (await shared.list()).map((e) => ({ ...e, updatedAt: `t${n}` })),
+      list: async () => {
+        throw new Error("listed the whole store");
+      },
+      listNames: async (names: string[]) =>
+        ((await shared.listNames?.(names)) ?? []).map((e) => ({ ...e, updatedAt: `t${n}` })),
       getMany: async (names: string[]) => {
         read.push(names[0] ?? "");
         return shared.getMany(names);
@@ -260,6 +264,62 @@ describe("credentials", () => {
     // Nothing there: no read at all.
     expect(await a.get("none")).toBeNull();
     expect(read).toHaveLength(1);
+  });
+  it("synced: a write the shared store refused is not replaced by a read, and goes with the next one", async () => {
+    const shared = memoryEnvStore();
+    const path = join(mkdtempSync(join(tmpdir(), "cv-uns-")), "unshared.json");
+    const local = memoryCredentials();
+    let down = false;
+    const flaky = {
+      ...shared,
+      put: async (name: string, value: string, o?: { replace?: boolean }) => {
+        if (down) throw new Error("expired session");
+        await shared.put(name, value, o);
+      },
+    };
+    const open = () =>
+      syncedCredentials(local, flaky, { unshared: unsharedFile(path), onSharedError: () => {} });
+    await open().put("a", { username: "u", password: "old" });
+    expect(unsharedFile(path).names()).toEqual([]);
+    down = true;
+    await open().put("a", { username: "u", password: "new" });
+    expect(unsharedFile(path).names()).toEqual(["a"]);
+    expect(readFileSync(path, "utf8")).not.toContain("new");
+    // Another process, the shared store readable again: its older value does not win.
+    expect((await open().get("a"))?.password).toBe("new");
+    expect((await local.get("a"))?.password).toBe("new");
+    down = false;
+    await open().put("b", { username: "u", password: "b" });
+    expect(shared.values.CRED_A_PASSWORD).toBe("new");
+    expect(shared.values.CRED_B_PASSWORD).toBe("b");
+    expect(unsharedFile(path).names()).toEqual([]);
+  });
+  it("synced: a write that lands while an older one is sent stays unshared until it is sent too", async () => {
+    const shared = memoryEnvStore();
+    const local = memoryCredentials();
+    const unshared = memoryUnshared();
+    let during: (() => Promise<void>) | null = async () => {
+      during = null;
+      await unshared.add("a");
+      await local.put("a", { username: "u", password: "newer" });
+    };
+    const racing = {
+      ...shared,
+      put: async (name: string, value: string, o?: { replace?: boolean }) => {
+        await shared.put(name, value, o);
+        if (name === "CRED_A_PASSWORD") await during?.();
+      },
+    };
+    const s = syncedCredentials(local, racing, { unshared });
+    await s.put("a", { username: "u", password: "older" });
+    expect(unshared.names()).toEqual(["a"]);
+    expect((await s.get("a"))?.password).toBe("newer");
+  });
+  it("versions file: many writers at once lose no change", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "cv-lock-")), "versions.json");
+    const sites = Array.from({ length: 20 }, (_, i) => `s${i}`);
+    await Promise.all(sites.map((s) => versionsFile(path).set(s, "v1")));
+    expect(sites.map((s) => versionsFile(path).get(s))).toEqual(sites.map(() => "v1"));
   });
   it("layered: first hit wins, writes go to the first store", async () => {
     const a = memoryCredentials({ s: { username: "a", password: "1" } });
