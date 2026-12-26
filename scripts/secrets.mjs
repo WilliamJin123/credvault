@@ -16,11 +16,24 @@ import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
+/** A private key, padded base64 or `word==`: read as lines, `parseEnv` would list the secret as a name. */
+const isBare = (t) =>
+  t.startsWith("-----BEGIN ") ||
+  /^[^=\s]+==$/.test(t) ||
+  (t.length >= 8 && t.length % 4 === 0 && /^[A-Za-z0-9+/]+={1,2}$/.test(t));
+
 /** The source's keys and values, whatever its shape. */
 export function parse(text) {
   const t = text.trim();
+  if (isBare(t)) return { VALUE: t };
   if (t.startsWith("{")) {
-    const o = JSON.parse(t);
+    let o;
+    try {
+      o = JSON.parse(t);
+    } catch {
+      // The parser's own message quotes the text, which is the secret.
+      throw new Error("the source starts with { but is not valid JSON");
+    }
     return Object.fromEntries(
       Object.entries(o).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]),
     );
@@ -34,7 +47,9 @@ export function parse(text) {
 
 /** `text` with every value of 6+ characters replaced by its key's name, longest first. */
 export function mask(text, values) {
+  // A command may print one line of a multiline value (head, grep), so each line counts too.
   const pairs = Object.entries(values)
+    .flatMap(([k, v]) => [v, ...v.split("\n").map((l) => l.trim())].map((part) => [k, part]))
     .filter(([, v]) => v.length >= 6)
     .sort((a, b) => b[1].length - a[1].length);
   for (const [k, v] of pairs) text = text.split(v).join(`[${k}]`);
@@ -65,34 +80,71 @@ function load(source) {
   return parse(text);
 }
 
-/** `text` with each change applied; the line it replaces kept as a dated comment (`!KEY`: not kept). */
+/** `value` as one line that `parse` reads back unchanged. */
+function written(value) {
+  const double = `"${value.replace(/\n/g, "\\n")}"`;
+  const quoted = [double, `'${value}'`, `\`${value}\``];
+  const found = (/[\s#]/.test(value) ? quoted : [value, ...quoted]).find(
+    (c) => !/[\r\n]/.test(c) && parseEnv(`K=${c}`).K === value,
+  );
+  if (found === undefined) throw new Error("that value cannot be written to an env file unchanged");
+  return found;
+}
+
+/** Every entry of `key`; a quoted value may run over several lines. */
+const entries = (key) =>
+  new RegExp(
+    `^[ \\t]*(export +)?${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[ \\t]*=(?:[ \\t]*(?:"[^"]*"|'[^']*'|\`[^\`]*\`))?.*(\\n?)`,
+    "gm",
+  );
+
+/** `text` with each change applied; the lines it replaces kept as dated comments (`!KEY`: not kept). */
 export function setLines(text, changes, env, day = new Date().toISOString().slice(0, 10)) {
+  const body = text.replace(/^\s*#.*$/gm, "").trim();
+  // Adding a line to JSON or to a bare secret would leave neither readable.
+  if (body && (body.startsWith("{") || isBare(body) || !Object.keys(parseEnv(body)).length))
+    throw new Error("not an env file (JSON or one bare secret): edit it where it was made");
   let out = text;
-  for (const c of changes) {
-    if (c.startsWith("!")) {
-      out = out.replace(new RegExp(`^(?:export +)?${c.slice(1)}=.*\\n?`, "m"), "");
-      continue;
-    }
-    const drop = c.startsWith("-");
-    const m = drop ? [null, c.slice(1)] : c.match(/^([A-Za-z_]\w*)==?(.*)$/);
-    if (!m) throw new Error(`not KEY=VAR, KEY==text or -KEY: ${c}`);
+  for (const [i, c] of changes.entries()) {
+    const erase = c.startsWith("!");
+    const drop = erase || c.startsWith("-");
+    const m = drop ? [null, c.slice(1)] : c.match(/^([A-Za-z_]\w*)==?([\s\S]*)$/);
+    // Never echo the argument: it may be a secret typed in the wrong form.
+    if (!m) throw new Error(`change ${i + 1} is not KEY=VAR, KEY==text, -KEY or !KEY`);
     const key = m[1];
     const given = drop ? null : c.includes("==") ? m[2] : env[m[2]];
-    // A value with a space or a `#` is quoted, or `parse` would read it as a note.
-    const value =
-      given !== null && given !== undefined && /[\s#]/.test(given) ? JSON.stringify(given) : given;
-    if (value === undefined) throw new Error(`$${m[2]} is not set`);
-    const line = new RegExp(`^(export +)?${key}=.*$`, "m");
-    const kept = (old, word = "") =>
-      `# before ${day}: ${old}${value === null ? "" : `\n${word}${key}=${value}`}`;
-    if (line.test(out)) out = out.replace(line, kept);
+    if (given === undefined)
+      throw new Error(`${key}: that variable is not set (KEY==text writes literal text)`);
+    const line = entries(key);
+    if (drop && out.search(line) < 0)
+      throw new Error(`change ${i + 1}: the file has no such key (\`keys\` lists them)`);
+    if (erase) {
+      out = out.replace(line, "");
+      continue;
+    }
+    const value = given === null ? null : written(given);
+    let added = value === null;
+    if (out.search(line) >= 0)
+      out = out.replace(line, (old, word = "", end = "") => {
+        const note = old.slice(0, old.length - end.length).replace(/^/gm, `# before ${day}: `);
+        const next = added ? "" : `\n${word}${key}=${value}`;
+        added = true;
+        return `${note}${next}${end}`;
+      });
     else if (value !== null) out = `${out.replace(/\n*$/, "\n")}${key}=${value}\n`;
   }
   return out;
 }
 
 const [cmd, source, ...rest] = process.argv.slice(2);
-if (import.meta.url === `file://${process.argv[1]}` && cmd === "set") {
+const isMain = import.meta.url === `file://${process.argv[1]}`;
+// One line, no stack: Node's own report prints source lines and error objects.
+if (isMain)
+  process.on("uncaughtException", (err) => {
+    console.error(`secrets.mjs: ${err.message}`);
+    process.exit(1);
+  });
+if (isMain && cmd === "set") {
   const file = process.env.SECRETS_SOURCE;
   if (!file || isSsm(file)) {
     console.error("set runs inside `secrets.mjs run <env file> -- ...` only");
@@ -101,8 +153,9 @@ if (import.meta.url === `file://${process.argv[1]}` && cmd === "set") {
   const changes = process.argv.slice(3);
   writeFileSync(file, setLines(readFileSync(file, "utf8"), changes, process.env));
   console.log(`set ${changes.map((c) => c.split("=")[0]).join(", ")}`);
-} else if (import.meta.url === `file://${process.argv[1]}`) {
-  if (!source || !["keys", "run"].includes(cmd)) {
+} else if (isMain) {
+  const argv = rest[0] === "--" ? rest.slice(1) : rest;
+  if (!source || !["keys", "run"].includes(cmd) || (cmd === "run" && !argv.length)) {
     console.error("usage: secrets.mjs keys <file|/ssm/name> | run <file|/ssm/name> -- <command>");
     process.exit(2);
   }
@@ -110,7 +163,6 @@ if (import.meta.url === `file://${process.argv[1]}` && cmd === "set") {
   if (cmd === "keys") {
     for (const [k, v] of Object.entries(values)) console.log(`${k}  (${v.length} chars)`);
   } else {
-    const argv = rest[0] === "--" ? rest.slice(1) : rest;
     // one argument: a shell string; several: each stays whole (a quoted ask, `sh -c '<script>'`)
     const [file, ...args] = argv.length === 1 ? ["sh", "-c", argv[0]] : argv;
     const child = spawn(file, args, {

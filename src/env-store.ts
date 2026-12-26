@@ -529,6 +529,15 @@ export function unsharedFile(path: string): Unshared {
 /** The comment above a line that says when its value stops working: `# NAME expires <ISO>`. */
 const EXPIRY_LINE = /^# ([A-Z][A-Z0-9_]*) expires (\S+)$/;
 
+/** Whether `line` sets `name`, by the same rule `parseDotenv` reads it (`export` or not). */
+const sets = (line: string, name: string): boolean =>
+  line.includes("=") &&
+  line
+    .slice(0, line.indexOf("="))
+    .trim()
+    .replace(/^export\s+/, "") === name;
+const exported = (line: string): string => (/^\s*export\s/.test(line) ? "export " : "");
+
 /**
  * A local `.env` as a store: 0600, one line per name, other lines untouched.
  * Expiry is a comment directly above the line, so a person reading the file
@@ -549,15 +558,17 @@ export function envFileStore(path: string, env: NodeJS.ProcessEnv = process.env)
   const without = (name: string) => {
     const out: string[] = [];
     let at = -1;
+    let word = "";
     for (const l of lines()) {
       if (EXPIRY_LINE.exec(l)?.[1] === name) continue;
-      if (l.startsWith(`${name}=`)) {
+      if (sets(l, name)) {
         at = out.length;
+        word = exported(l);
         continue;
       }
       out.push(l);
     }
-    return { out, at };
+    return { out, at, word };
   };
   return {
     async list() {
@@ -584,8 +595,11 @@ export function envFileStore(path: string, env: NodeJS.ProcessEnv = process.env)
       if (!ENV_KEY.test(name)) throw new Error(`env file: bad name ${name}`);
       if (/[\r\n]/.test(value)) throw new Error(`env file: ${name} spans lines`);
       guard(name, value, parseDotenv(text()).find((e) => e.name === name)?.value, o, file);
-      const { out, at } = without(name);
-      const add = [...(o?.expiresAt ? [`# ${name} ${describe(o)}`] : []), `${name}=${value}`];
+      const { out, at, word } = without(name);
+      const add = [
+        ...(o?.expiresAt ? [`# ${name} ${describe(o)}`] : []),
+        `${word}${name}=${value}`,
+      ];
       out.splice(at < 0 ? out.length : at, 0, ...add);
       write(out);
       env[name] = value;
@@ -658,8 +672,8 @@ export function upsertDotenv(text: string, entries: EnvEntry[]): string {
   if (lines.at(-1) === "") lines.pop();
   for (const { name, value } of entries) {
     const line = `${name}=${value}`;
-    const i = lines.findIndex((l) => l.startsWith(`${name}=`));
-    if (i >= 0) lines[i] = line;
+    const i = lines.findIndex((l) => sets(l, name));
+    if (i >= 0) lines[i] = `${exported(lines[i] as string)}${line}`;
     else lines.push(line);
   }
   return `${lines.join("\n")}\n`;

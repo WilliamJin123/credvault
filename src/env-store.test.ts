@@ -339,6 +339,18 @@ describe("env file store", () => {
     expect(await store.all()).toEqual([{ name: "KEEP", value: "1" }]);
     await expect(store.put("T", "a\nb")).rejects.toThrow(/spans lines/);
   });
+
+  it("replaces and removes an `export` line, so the old value leaves the file", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "envfile-")), ".env");
+    writeFileSync(file, "export TOKEN=old-secret\nKEEP=1\n");
+    const store = envFileStore(file, {});
+    await store.put("TOKEN", "new", { replace: true });
+    expect(await store.get("TOKEN")).toBe("new");
+    expect(readFileSync(file, "utf8")).toBe("export TOKEN=new\nKEEP=1\n");
+    expect(await store.remove("TOKEN")).toBe(true);
+    expect(readFileSync(file, "utf8")).toBe("KEEP=1\n");
+    expect(upsertDotenv("export A=1\n", [{ name: "A", value: "2" }])).toBe("export A=2\n");
+  });
 });
 
 describe("synced env store", () => {
