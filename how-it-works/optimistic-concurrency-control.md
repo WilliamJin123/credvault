@@ -1,7 +1,7 @@
 ---
 title: "Optimistic concurrency control: how a login edit reaches the S3 file"
 covers: [src/vault.ts, src/login-doc.ts, src/login-file.ts]
-verified: 15b7866
+verified: 1d83841
 ---
 ## In one line
 
@@ -14,7 +14,7 @@ Optimistic concurrency control (compare-and-swap): read a version, compute, writ
 ## How it works here
 
 1. **Read.** `get` (`vault.ts`) checks S3 with `If-None-Match`: at most `READ_MS` = 3 s, one answer for `SHARE_MS` = 2 s, no question for `QUIET_MS` = 30 s after a failed check. The login carries what was read, under a symbol.
-2. **Edit.** `put` compares the login with what was read. The edit holds only the changed fields, each with the value it was (`was`) and the new one (`now`), and a random id made once. A login with no mark of a read is compared with the last put of this process on that site; else, or when a field would go back to a value it once had, `ReadFirst`, unless `{ replace: true }`.
+2. **Edit.** `put` compares the login with what was read. The edit holds only the changed fields, each with the value it was (`was`) and the new one (`now`), and a random id made once. A login with no mark of a read is compared with the last put of this process on that site; else, or when a field would go back to a value it once had, or that last put is no longer what is there and brings nothing new, `ReadFirst`, unless `{ replace: true }`.
 3. **Log.** `loginFile().change` appends it, by [a compare-and-swap on a local folder](local-login-folder.md). From here the edit is safe.
 4. **Newest.** `save` reads the document again. One that is missing, unreadable or older than the copy here is refused.
 5. **Land.** `land` (`login-doc.ts`) takes the waiting edits in order. An id already in the history landed before: forget it. Else each field must still hold `was`. All sites of an edit land, or none.
@@ -27,7 +27,7 @@ Optimistic concurrency control (compare-and-swap): read a version, compute, writ
 - **The answer to the PUT is lost.** Unknown, not failed: the edit stays in the log, and the next step 5 finds its id.
 - **Killed on any line.** The edit is in the log, or its id is in the history. The next save of any process here sends the log.
 - **The history is full** (`HISTORY_CAP` = 100) and the state the edit was made on has left it: nobody can tell if the edit landed, so it is a clash. Unless a later edit of that site in the same log is in the history: they land in order, so this one had its turn.
-- **A clash.** The edit stays in the log and blocks later edits of its own sites only. This machine sees the fields of the edit over the login as it is now, and `share` lands just that, so a newer password of another machine stays. The whole login of the edit counts only when it removes or renames the login. `share({ sites })` or `take({ sites, overwrite: true })` ends it.
+- **A clash.** The edit stays in the log and blocks later edits of its own sites only. This machine sees the fields of the edit over the login as it is now, and `share` lands just that, so a newer password of another machine stays. The whole login of the edit counts only when it removes the login or sets another username and password. `share` refuses an edit that would remove a login changed since, or bring back a password it only read; `take`, then make the change again. `share({ sites })` or `take({ sites, overwrite: true })` ends it.
 - **A put of the login as it was read**, after a put from that read, is an undo: `takenBack` lays the older fields back only where the edit's own values still stand; else `MovedOn`. Roles that a wrapper added do not count as a difference.
 - **Recovery codes.** One value: two new sets clash, used codes are taken out of whatever set is there. Roles, passkeys and details merge item by item.
 - **A rename with a login read before it changed.** The removal is of the login as it was read (`base`), so it is a clash. The same for `put` on the new site, then `remove` of the old one. A `remove` alone is of what is there now.

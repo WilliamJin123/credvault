@@ -6,7 +6,7 @@ area: Data
 replaces: [2026-09-22-shared-store-is-truth, 2026-09-22-credential-history-in-ssm]
 replaced_by: []
 covers: [src/vault.ts, src/login-doc.ts, src/login-remote.ts]
-verified: 15b7866
+verified: 1d83841
 sources: [designs/2026-12-27-one-login-file-in-s3.md, WA-1894, WA-1895, "William 2026-12-27 (\"go and build it\")"]
 ---
 ## Problem

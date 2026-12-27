@@ -1,7 +1,7 @@
 ---
 title: "Compare-and-swap on a folder: how many processes share the local login state without a lock"
 covers: [src/login-file.ts, src/file-write.ts]
-verified: 4dfe529
+verified: 1d83841
 ---
 ## In one line
 
