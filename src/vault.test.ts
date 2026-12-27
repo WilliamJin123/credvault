@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { owned } from "../scripts/test-temp.js";
 import { aesGcmCipher } from "./cipher.js";
 import type { Credential, CredentialInput, CredentialStore } from "./credentials.js";
 import { type DocumentRefused, type LoginDoc, pack, stamp, unpack } from "./login-doc.js";
@@ -1155,7 +1156,7 @@ for (let i = 0; i < 12; i++) {
     const run = (n: number) =>
       new Promise<void>((ok, bad) => {
         const args = ["--import", "tsx", "--input-type=module", "-e", script, String(n)];
-        const c = spawn(process.execPath, args, { stdio: "inherit" });
+        const c = owned(spawn(process.execPath, args, { stdio: "inherit" }));
         c.on("exit", (code) => (code === 0 ? ok() : bad(new Error(`writer ${n} exit ${code}`))));
       });
     const remote = memoryLoginRemote();

@@ -47,6 +47,7 @@ describe("relay usage", () => {
     second(use("2026-11-11T12:00:00Z", "x.com:443", 0.2 * GB));
     expect(alerts).toHaveLength(1);
     expect(readFileSync(path, "utf8").trim().split("\n")).toHaveLength(1);
+    await flush(); // the second log opens its file late: not after the folder is gone
   });
 
   it("skips a torn last line", () => {

@@ -3,10 +3,11 @@
  * write at one instant and are killed at random. Long: RACE_ROUNDS=4000 KILL_MS=60000.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { owned } from "../scripts/test-temp.js";
 import type { Edit } from "./login-doc.js";
 import { type LocalLogins, loginFile } from "./login-file.js";
 
@@ -115,10 +116,12 @@ describe("the folder", () => {
 describe("many processes", () => {
   const src = JSON.stringify(new URL("./login-file.ts", import.meta.url).pathname);
   const start = (script: string, args: (string | number)[]) =>
-    spawn(
-      process.execPath,
-      ["--import", "tsx", "--input-type=module", "-e", script, ...args.map(String)],
-      { stdio: ["ignore", "pipe", "inherit"] },
+    owned(
+      spawn(
+        process.execPath,
+        ["--import", "tsx", "--input-type=module", "-e", script, ...args.map(String)],
+        { stdio: ["ignore", "pipe", "inherit"] },
+      ),
     );
   const output = (c: ReturnType<typeof start>) => {
     let text = "";
@@ -140,14 +143,18 @@ for (let k = 0; k < Number(rounds); k++) {
   await f.change((l) => ({ ...l, log: [...l.log, { id: me, pad: "p".repeat(100_000) }] }));
   console.log(me + " " + k);
 }`;
-    const from = Date.now() + 1_500;
-    const said = await Promise.all(
-      [1, 2, 3, 4, 5, 6].map((me) => output(start(script, [dir, me, from, rounds]))),
-    );
-    const acked = said.flatMap((s) => s.trim().split("\n"));
-    expect(acked).toHaveLength(6 * rounds);
-    for (let k = 0; k < rounds; k++)
-      expect(ids(join(dir, String(k))).sort()).toEqual(["1", "2", "3", "4", "5", "6"]);
+    // at most 100 rounds on the disk: 4,000 at once took 8 GB
+    for (let done = 0; done < rounds; done += 100) {
+      const now = Math.min(100, rounds - done);
+      const from = Date.now() + 1_500;
+      const said = await Promise.all(
+        [1, 2, 3, 4, 5, 6].map((me) => output(start(script, [dir, me, from, now]))),
+      );
+      expect(said.flatMap((s) => s.trim().split("\n"))).toHaveLength(6 * now);
+      for (let k = 0; k < now; k++)
+        expect(ids(join(dir, String(k))).sort()).toEqual(["1", "2", "3", "4", "5", "6"]);
+      rmSync(dir, { recursive: true });
+    }
   }, 3_600_000);
 
   it("killed at random: no change that returned is lost, and the folder still reads", async () => {
