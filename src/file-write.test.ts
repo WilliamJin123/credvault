@@ -1,8 +1,17 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { writeAtomic } from "./file-write.js";
 
 // 12-07: two writers shared `credentials.json.tmp`; the vault ended with 4 stray bytes and every login failed
 describe("vault file writes", () => {
@@ -27,4 +36,18 @@ for (let i = 0; i < 15; i++) await s.put(\`p\${process.argv.at(-1)}-\${i}\`, { u
     expect(sites).toHaveLength(60);
     expect(readdirSync(dir).filter((f) => f.endsWith(".tmp") || f.endsWith(".lock"))).toEqual([]);
   }, 60_000);
+
+  it("a write that failed leaves no temp file, and one of a killed writer goes after a day", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cv-temp-"));
+    const file = join(dir, "a.json");
+    mkdirSync(join(file, "in-the-way"), { recursive: true });
+    expect(() => writeAtomic(file, "text")).toThrow();
+    expect(readdirSync(dir)).toEqual(["a.json"]);
+    const [old, fresh, other] = ["a.json.1.00000000.tmp", "a.json.2.00000000.tmp", "mine.tmp"];
+    for (const f of [old, fresh, other]) writeFileSync(join(dir, f), "");
+    for (const f of [old, other]) utimesSync(join(dir, f), 1, 1);
+    rmSync(file, { recursive: true });
+    writeAtomic(file, "text");
+    expect(readdirSync(dir).sort()).toEqual(["a.json", fresh, other]);
+  });
 });

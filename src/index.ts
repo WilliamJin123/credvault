@@ -36,6 +36,7 @@ export {
   envCredentials,
   fileCredentials,
   type LocalCredentialStore,
+  type LoginPutOptions,
   layeredCredentials,
   memoryCredentials,
   RESERVED_DETAILS,
@@ -129,7 +130,7 @@ export {
   GuardRefused,
   type LoginDoc,
 } from "./login-doc.js";
-export { type LocalLogins, type LoginFile, loginFile } from "./login-file.js";
+export { LocalBusy, type LocalLogins, type LoginFile, loginFile } from "./login-file.js";
 export {
   type FileVersion,
   type LoginRemote,
@@ -168,9 +169,12 @@ export {
   totpRemainingMs,
 } from "./totp.js";
 export {
+  type Change,
   type Clock,
   LoginClash,
   MovedOn,
+  NeverRead,
+  ReadFirst,
   type Receipt,
   type VaultCredentials,
   type VaultOptions,

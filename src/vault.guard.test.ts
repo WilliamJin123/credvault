@@ -36,7 +36,7 @@ it("a bug that drops a login never reaches S3: refused, and the edit waits", asy
   await v.init({ logins: { x: pw("x"), y: pw("y") } });
   const before = await remote.versions();
   bug = true;
-  await v.put("x", pw("new"));
+  await v.put("x", pw("new"), { replace: true });
   expect(errors).toEqual([expect.objectContaining({ name: "GuardRefused" })]);
   expect(await remote.versions()).toEqual(before);
   bug = false;

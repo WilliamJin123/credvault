@@ -22,7 +22,7 @@ A login was several SSM rows, and SSM has no update-if-unchanged: a save could s
 
 ## Choice
 
-C. Ranked: no login lost, then works offline, then cost. Every save, of one login or several, is one conditional PUT ([optimistic concurrency control](../how-it-works/optimistic-concurrency-control.md)); an edit is in a sealed local write-ahead log before a put returns. The object holds the history, 100 states a login. A bad write could hurt every login, so a guard compares each new document with the last, and the bucket keeps old versions. Two edits of one field are a clash for a person, never a silent winner. Env values and API keys stay in SSM, with `syncedEnvStore` in front, as before.
+C. Ranked: no login lost, then works offline, then cost. Every save, of one login or several, is one conditional PUT ([optimistic concurrency control](../how-it-works/optimistic-concurrency-control.md)); an edit is in a sealed local write-ahead log before a put returns. That log is a folder of numbered states, changed by [compare-and-swap with `link`](../how-it-works/local-login-folder.md), not a file under a lock: a stale lock let two processes in, and an edit was lost. The object holds the history, 100 states a login. A bad write could hurt every login, so a guard compares each new document with the last, and the bucket keeps old versions. Two edits of one field are a clash for a person, never a silent winner. A login that nobody read is not put over one that is there without `replace`. Env values and API keys stay in SSM, with `syncedEnvStore` in front, as before.
 
 ## When to switch
 

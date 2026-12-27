@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
@@ -7,10 +7,17 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { aesGcmCipher } from "./cipher.js";
 import type { Credential, CredentialInput, CredentialStore } from "./credentials.js";
-import { type DocumentRefused, type LoginDoc, pack, unpack } from "./login-doc.js";
+import { type DocumentRefused, type LoginDoc, pack, stamp, unpack } from "./login-doc.js";
 import { type LocalLogins, type LoginFile, loginFile } from "./login-file.js";
 import { type LoginRemote, memoryLoginRemote } from "./login-remote.js";
-import { LoginClash, MovedOn, type VaultOptions, vaultCredentials } from "./vault.js";
+import {
+  LoginClash,
+  MovedOn,
+  NeverRead,
+  ReadFirst,
+  type VaultOptions,
+  vaultCredentials,
+} from "./vault.js";
 
 const pw = (password: string, more: Partial<CredentialInput> = {}): CredentialInput => ({
   username: "u",
@@ -401,16 +408,20 @@ describe("failures by hand", () => {
     const cipher = aesGcmCipher(Buffer.alloc(32, 7));
     const m = w.machine("m3", { cipher }, loginFile(path, cipher) as never);
     await m.get("x");
-    expect(readFileSync(path, "utf8")).not.toContain("old");
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    writeFileSync(path, "hunter2");
+    const [one] = readdirSync(path);
+    expect(readFileSync(join(path, one ?? ""), "utf8")).not.toContain("old");
+    expect(statSync(path).mode & 0o777).toBe(0o700);
+    expect(statSync(join(path, one ?? "")).mode & 0o777).toBe(0o600);
+    const bad = join(path, "000000000002");
+    writeFileSync(bad, "hunter2");
     await expect(m.open().get("x")).rejects.toThrow(/cannot be read/);
     const err = await m
       .open()
       .put("x", pw("new"))
       .catch((e) => e);
     expect(inspect(err)).not.toContain("hunter2");
-    expect(readFileSync(path, "utf8")).toBe("hunter2");
+    expect(readFileSync(bad, "utf8")).toBe("hunter2");
+    expect(readdirSync(path)).toHaveLength(2);
   });
 });
 
@@ -505,14 +516,19 @@ describe("what a put changes", () => {
     expect(m1.errors).toEqual([]);
   });
 
-  it("typed in, or read from another site: the whole login", async () => {
+  it("typed in, or read from another site: `replace` says the whole login", async () => {
     const { m1, doc } = await world({
       x: pw("x", { roles: ["main"] }),
       y: pw("y", { url: "https://y.io" }),
     });
-    await m1.put("y", { ...(await read(m1)), roles: [] });
+    const fromX = { ...(await read(m1)), roles: [] };
+    await expect(m1.put("y", fromX)).rejects.toThrow(ReadFirst);
+    await expect(m1.change([{ site: "y", cred: fromX }])).rejects.toThrow(ReadFirst);
+    expect((await doc()).logins.y?.cred.password).toBe("y");
+    await m1.put("y", fromX, { replace: true });
     expect((await doc()).logins.y?.cred).toEqual(pw("x"));
-    await m1.put("x", pw("typed"));
+    await m1.put("x", pw("x", { roles: ["main"] })); // as it is there: nothing to lose
+    await m1.put("x", pw("typed"), { replace: true });
     expect((await doc()).logins.x?.cred).toEqual(pw("typed"));
   });
 
@@ -544,7 +560,168 @@ describe("what a put changes", () => {
   });
 });
 
+describe("an old login never comes back over a newer one", () => {
+  const newPassword = async (
+    w: Awaited<ReturnType<typeof world>>,
+    password: string,
+    site = "x",
+  ) => {
+    w.later();
+    await w.m2.put(site, { ...(await read(w.m2, site)), password });
+    w.later();
+  };
+
+  it("a clash on one field holds back only that field, and `share` sends only that field", async () => {
+    const w = await world();
+    const [a, b] = [await read(w.m1), await read(w.m2)];
+    await w.m2.put("x", { ...b, codesInbox: "b@x.io" });
+    await w.m1.put("x", { ...a, codesInbox: "a@x.io" });
+    await newPassword(w, "new");
+    expect(await read(w.m1)).toMatchObject({ password: "new", codesInbox: "a@x.io" });
+    expect(await w.m1.share({ sites: ["x"] })).toEqual(["x"]);
+    expect((await w.doc()).logins.x?.cred).toEqual(pw("new", { codesInbox: "a@x.io" }));
+  });
+
+  it("a rename with a login read before the newer password: a clash, the newer one stays", async () => {
+    for (const how of ["change", "put and remove"]) {
+      const w = await world({ x: pw("old"), y: pw("y") });
+      const cred = await read(w.m1);
+      await newPassword(w, "new");
+      await w.m1.get("y"); // the copy here is of now
+      if (how === "change")
+        await w.m1.change([
+          { site: "z", cred },
+          { site: "x", cred: null },
+        ]);
+      else {
+        await w.m1.put("z", cred);
+        await w.m1.remove("x");
+      }
+      expect(await w.password()).toBe("new");
+      expect(w.m1.errors.map((e) => e.err)).toEqual([expect.any(LoginClash)]);
+      expect(await w.password("z")).toBe(how === "change" ? undefined : "old");
+    }
+  });
+
+  it("a removal alone is of the login that is there now", async () => {
+    const w = await world();
+    await w.m1.get("x");
+    await newPassword(w, "new");
+    expect(await w.m1.remove("x")).toBe(true);
+    expect(w.m1.errors).toEqual([]);
+    expect((await w.doc()).logins).toEqual({});
+  });
+
+  it("a sign-up that puts its login again changes only what is new in it", async () => {
+    const w = await world({});
+    const made = pw("minted");
+    await w.m1.put("x", made);
+    await newPassword(w, "new");
+    const madeAt = "2026-01-01T00:00:00.000Z";
+    await w.m1.put("x", { ...made, madeAt });
+    expect((await w.doc()).logins.x?.cred).toEqual(pw("new", { madeAt }));
+    // A copy through JSON holds a password that is old by now.
+    const copy = JSON.parse(JSON.stringify(await read(w.m1)));
+    await newPassword(w, "newer");
+    await w.m1.get("x");
+    await expect(w.m1.put("x", { ...copy, codesInbox: "in@x.io" })).rejects.toThrow(ReadFirst);
+    expect(await w.password()).toBe("newer");
+    expect(w.m1.status().waiting).toEqual([]);
+  });
+
+  it("a login read by nobody here is not put over one that is there", async () => {
+    const w = await world();
+    const copy = JSON.parse(JSON.stringify(await read(w.m1)));
+    await newPassword(w, "new");
+    await expect(w.m1.put("x", { ...copy, codesInbox: "in@x.io" })).rejects.toThrow(ReadFirst);
+    expect(await w.password()).toBe("new");
+    expect(w.m1.status().waiting).toEqual([]);
+    // Also when this machine never saw it before.
+    await w.m2.put("y", pw("y"));
+    w.later();
+    await expect(w.m1.put("y", pw("other"))).rejects.toThrow(ReadFirst);
+    // Nor an older copy over what this process put itself.
+    const before = JSON.parse(JSON.stringify(await read(w.m2)));
+    await w.m2.put("x", { ...(await read(w.m2)), password: "newer" });
+    await expect(w.m2.put("x", { ...before, codesInbox: "in@x.io" })).rejects.toThrow(ReadFirst);
+    expect(await w.password()).toBe("newer");
+    // Also a code of a set that is gone, from a copy that used one of them since.
+    const codes = async (recoveryCodes: string[]) =>
+      w.m2.put("x", { ...(await read(w.m2)), recoveryCodes });
+    await codes(["a1", "a2"]);
+    const { password: _p, ...late } = JSON.parse(JSON.stringify(await read(w.m2)));
+    await codes(["b1", "b2"]);
+    await expect(
+      w.m2.put("x", { ...late, password: "newer", recoveryCodes: ["a2"] }),
+    ).rejects.toThrow(ReadFirst);
+    // An undone put is no put to go on from.
+    const done = await w.m1.change([{ site: "z", cred: pw("z") }]);
+    await w.m1.undo(done);
+    await w.m1.put("z", pw("z"));
+    expect(await w.password("z")).toBe("z");
+  });
+
+  it("two processes that used one passkey: the higher count, no clash", async () => {
+    const key = (signCount: number) => [
+      { rpId: "x", credentialId: "k", privateKey: "s", signCount, isResidentCredential: true },
+    ];
+    const w = await world({ x: pw("p", { passkeys: key(5) }) });
+    const other = w.m1.open();
+    const [a, b] = [await read(w.m1), await read(other)];
+    await w.m1.put("x", { ...a, passkeys: key(7) });
+    await other.put("x", { ...b, passkeys: key(6) });
+    expect((await w.doc()).logins.x?.cred.passkeys).toEqual(key(7));
+    expect(w.m1.errors).toEqual([]);
+  });
+});
+
+describe("more saves of one login than its history keeps", () => {
+  it("130 puts from one read, and one from a read 100 saves ago", async () => {
+    const { m1, m2, password, later } = await world();
+    const [cred, old] = [await read(m1), await read(m2)];
+    for (let i = 1; i <= 130; i++) await m1.put("x", { ...cred, tryingPassword: `t${i}` });
+    later();
+    await m2.get("x"); // the copy there is of now, the login in hand is not
+    await m2.put("x", { ...old, password: "new" });
+    expect(await password()).toBe("new");
+    expect([...m1.errors, ...m2.errors]).toEqual([]);
+  });
+
+  it("150 offline, then the answer to the save is lost: all landed", async () => {
+    const w = await world();
+    await w.m1.get("x");
+    w.net = "down";
+    for (let i = 1; i <= 150; i++)
+      await w.m1.put("x", { ...(await read(w.m1)), password: `p${i}` });
+    w.net = "lost";
+    await w.m1.share();
+    w.net = "ok";
+    expect(await w.m1.share({ sites: ["x"] })).toEqual(["x"]);
+    expect(w.m1.status().waiting).toEqual([]);
+    expect(await w.password()).toBe("p150");
+    expect((await w.doc()).version).toBe(2); // sent once
+  });
+});
+
 describe("history, canaries, the alert", () => {
+  it("never read here and S3 gives nothing: an error, not `no login`", async () => {
+    const w = await world();
+    w.net = "down";
+    const m = w.machine("new");
+    for (const ask of [
+      () => m.get("x"),
+      () => m.list(),
+      () => m.remove("x"),
+      () => m.versions("x"),
+    ])
+      await expect(ask()).rejects.toThrow(NeverRead);
+    await m.put("y", pw("y")); // safe here all the same
+    expect((await read(m, "y")).password).toBe("y");
+    w.net = "ok";
+    w.later(30_001);
+    expect((await m.list()).sort()).toEqual(["x", "y"]);
+  });
+
   it("restores a kept state, a removed login too", async () => {
     const { m1, password } = await world();
     await m1.put("x", { ...(await read(m1)), password: "new" });
@@ -620,6 +797,30 @@ describe("history, canaries, the alert", () => {
     expect(calls).toEqual([4, 4]);
   });
 
+  it("the alert comes also when the answer to its save is lost, and at the highest limit", async () => {
+    const w = await world();
+    const calls: number[] = [];
+    const m = w.machine("a", { busyAbove: 3, onBusy: (n) => void calls.push(n) });
+    for (let i = 0; i < 6; i++) {
+      w.later(30_001);
+      const cred = await read(m);
+      w.net = i === 3 ? "lost" : "ok";
+      await m.put("x", { ...cred, password: `p${i}` });
+      w.net = "ok";
+    }
+    expect(calls).toEqual([4]);
+    const o = { by: "m", now: w.now, busyAbove: 1_000 };
+    let doc = await w.doc();
+    let alerts = 0;
+    for (let i = 0; i < 1_100; i++) {
+      const next = stamp(doc, { ...doc, alertedAt: undefined } as never, o);
+      if (next.busy) alerts++;
+      doc = next.doc;
+    }
+    expect(alerts).toBeGreaterThan(0);
+    expect(() => w.machine("b", { busyAbove: 1_001 })).toThrow(/at most 1000/);
+  });
+
   it("reads of a moment share one check", async () => {
     const w = await world();
     w.later();
@@ -646,7 +847,7 @@ describe("history, canaries, the alert", () => {
 describe("processes that share one local file", () => {
   it("5 of them write at once: every edit is kept, then S3 has each once", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cv-vault-"));
-    const file = join(dir, "v.json");
+    const file = join(dir, "logins");
     const at = (f: string) => JSON.stringify(new URL(f, import.meta.url).pathname);
     const script = `import { vaultCredentials } from ${at("./vault.ts")};
 const down = async () => { throw new Error("down"); };

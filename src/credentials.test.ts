@@ -2,6 +2,7 @@ import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { canaryStore } from "./canary.js";
 import {
   credentialEnv,
   credentialSchema,
@@ -118,6 +119,16 @@ describe("credentials", () => {
     expect((await l.get("t"))?.username).toBe("t");
     await l.put("n", { username: "n", password: "4" });
     expect(await a.list()).toContain("n");
+  });
+  it("wrappers hand the options of a put on", async () => {
+    const seen: unknown[] = [];
+    const inner = {
+      ...memoryCredentials(),
+      put: async (...args: unknown[]) => void seen.push(args),
+    };
+    const cred = { username: "u", password: "p" };
+    await layeredCredentials([canaryStore(inner)]).put("s", cred, { replace: true });
+    expect(seen).toEqual([["s", cred, { replace: true }]]);
   });
 });
 

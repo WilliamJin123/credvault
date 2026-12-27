@@ -105,9 +105,14 @@ export const credentialSchema = z
 export type Credential = z.infer<typeof credentialSchema>;
 export type CredentialInput = z.input<typeof credentialSchema>;
 
+export interface LoginPutOptions {
+  /** This whole login, over whatever is there. Only `vaultCredentials` asks for it; the other stores always do so. */
+  replace?: boolean;
+}
+
 export interface CredentialStore {
   get(site: string): Promise<Credential | null>;
-  put(site: string, cred: CredentialInput): Promise<void>;
+  put(site: string, cred: CredentialInput, o?: LoginPutOptions): Promise<void>;
   /** Site names only; never values. */
   list(): Promise<string[]>;
   /** Forget a site's credential; true when there was one. Kept history stays (restorable). Absent on read-only stores. */
@@ -326,7 +331,7 @@ export function layeredCredentials(
       }
       return null;
     },
-    put: (site, cred) => first.put(site, cred),
+    put: (site, cred, o) => first.put(site, cred, o),
     async list() {
       const all = await Promise.all(stores.map((s) => s.list()));
       return [...new Set(all.flat())];

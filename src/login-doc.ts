@@ -10,7 +10,8 @@ import { type Credential, type CredentialInput, credentialSchema } from "./crede
 export const FORMAT = 1;
 /** Kept states per site; the oldest goes first. */
 export const HISTORY_CAP = 100;
-const SAVES_CAP = 1_000;
+/** One more than the highest limit of the alert, so a count can pass it. */
+export const SAVES_CAP = 1_001;
 const HOUR_MS = 3_600_000;
 
 /** A login as JSON. Fields this version does not know stay on it. */
@@ -178,6 +179,14 @@ function mergeCodes(there: string[] = [], was: string[] = [], now: string[] = []
   return without(there, was).length ? CLASH : without(now, without(was, there));
 }
 
+/** Two copies of one passkey that differ in `signCount` alone: the higher, a site refuses one that goes back. */
+function sameKey(a: unknown, b: unknown): Raw | null {
+  if (!isObject(a) || !isObject(b)) return null;
+  const count = (x: Raw) => (typeof x.signCount === "number" ? x.signCount : 0);
+  if (!eq({ ...a, signCount: 0 }, { ...b, signCount: 0 })) return null;
+  return count(a) > count(b) ? a : b;
+}
+
 function mergeItems(there: unknown, was: unknown, now: unknown, win: boolean) {
   const list = Array.isArray(there ?? now ?? was);
   const items = (v: unknown) =>
@@ -190,11 +199,22 @@ function mergeItems(there: unknown, was: unknown, now: unknown, win: boolean) {
   for (const k of new Set([...had.keys(), ...want.keys()])) {
     const [w, n, t] = [had.get(k), want.get(k), out.get(k)];
     if (eq(w, n) || eq(t, n)) continue;
-    if (!eq(t, w) && !win) return CLASH;
+    const used = sameKey(t, n);
+    if (!used && !eq(t, w) && !win) return CLASH;
     if (n === undefined) out.delete(k);
-    else out.set(k, n);
+    else out.set(k, used ?? n);
   }
   return list ? [...out.values()] : Object.fromEntries(out);
+}
+
+/** Does this change bring back what the field `once` was, or an item of it: a used code, a role taken away? */
+export function goesBack(c: { was?: unknown; now?: unknown }, once: unknown): boolean {
+  if (eq(once, c.now)) return true;
+  const items = (v: unknown): unknown[] =>
+    Array.isArray(v) ? v : isObject(v) ? Object.entries(v) : [];
+  const has = (list: unknown[], x: unknown) => list.some((y) => eq(x, y));
+  const [was, then] = [items(c.was), items(once)];
+  return items(c.now).some((x) => !has(was, x) && has(then, x));
 }
 
 // ---- one site ----
@@ -222,6 +242,26 @@ export function apply(there: Held | undefined, part: Part): Applied {
   if (clash.length) return { clash };
   const cred = normal({ ...have, ...Object.fromEntries(out) });
   return cred ? { cred } : { clash: out.map(([f]) => f) }; // the two together make no login
+}
+
+/**
+ * The login with this part over it, where the two clash and this machine's side counts: only the
+ * fields the part changed. The whole `after` stands in when it removes or renames the login, or when
+ * what is there is another account, nothing, or cannot be read.
+ */
+export function overlay(there: Raw | null, part: Part): Raw | null {
+  const have = there && normal(there);
+  const whole = part.remove || own(part.fields, "username");
+  if (have && !whole && have.username === part.account) {
+    const over = Object.entries(part.fields).map(([f, c]) => [
+      f,
+      mergeField(f, own(have, f), c, true),
+    ]);
+    const cred = normal({ ...have, ...Object.fromEntries(over) });
+    if (cred) return cred;
+  }
+  const unknown = Object.entries(there ?? {}).filter(([f]) => !KNOWN.has(f));
+  return part.after && { ...Object.fromEntries(unknown), ...part.after };
 }
 
 /**
@@ -316,17 +356,30 @@ export function land(
     out.landed.push(e);
     out.done.add(e.id);
   };
-  const applyTo = (p: Part): Applied => {
+  /** So many changes since that its own id could have left the history. */
+  const trimmed = (p: Part) => {
     const had = history.get(p.site) ?? [];
-    // So many changes since that its own id could have left the history: nobody can say if it landed.
-    if (had.length >= HISTORY_CAP && !had.some((h) => h.edit === p.on))
-      return { clash: ["too many changes since"] };
-    return apply(logins.get(p.site), p);
+    return had.length >= HISTORY_CAP && !had.some((h) => h.edit === p.on);
   };
+  const applyTo = (p: Part): Applied =>
+    trimmed(p) ? { clash: ["too many changes since"] } : apply(logins.get(p.site), p);
 
-  for (const e of edits) {
+  // Edits of one site land in the order of the log. So when a later one is in the history, the ones
+  // before it had their turn, also when a long log pushed their ids out.
+  const turn = new Map<string, number>();
+  edits.forEach((e, i) => {
+    if (!e.withdrawn && hasLanded(doc, e)) for (const p of e.sites) turn.set(p.site, i);
+  });
+
+  for (const [i, e] of edits.entries()) {
     if (landedIn((site) => history.get(site), e)) out.done.add(e.id);
     if (out.done.has(e.id)) continue;
+    if (e.sites.some((p) => (turn.get(p.site) ?? -1) > i)) {
+      out.done.add(e.id);
+      // An undo whose id would still be there did not land: the login had moved on.
+      if (e.undo && !e.sites.some(trimmed)) out.movedOn.push(e);
+      continue;
+    }
     if (e.withdrawn) {
       lose(e);
       continue;
@@ -352,7 +405,7 @@ export function land(
     }
     for (const { p, r } of parts) {
       const there = logins.get(p.site);
-      const cred = r.clash ? p.after && { ...unknownOf(there), ...p.after } : r.cred;
+      const cred = r.clash ? overlay(there?.cred ?? null, p) : r.cred;
       if (cred) logins.set(p.site, { ...there, cred, edit: e.id });
       else logins.delete(p.site);
       keep(e, p.site, cred);
@@ -368,8 +421,6 @@ export function land(
     };
   return out;
 }
-const unknownOf = (h: Held | undefined): Raw =>
-  Object.fromEntries(Object.entries(h?.cred ?? {}).filter(([f]) => !KNOWN.has(f)));
 
 // ---- a save ----
 
@@ -397,10 +448,24 @@ export function stamp(
   };
 }
 
-/** The last look before a PUT. It shares no code with the merge: it finds what a bug there would do. */
-export function guard(before: LoginDoc, after: LoginDoc, edits: Edit[], packed: Uint8Array): void {
+/**
+ * The last look before a PUT. It shares no code with the merge: it finds what a bug there would do.
+ * `force`: the sites where this machine's login wins, as given to `land`.
+ */
+export function guard(
+  before: LoginDoc,
+  after: LoginDoc,
+  edits: Edit[],
+  packed: Uint8Array,
+  force: (site: string) => boolean = () => false,
+): void {
   const named = new Set(edits.flatMap((e) => e.sites.map((p) => p.site)));
-  const live = edits.filter((e) => !e.withdrawn).flatMap((e) => e.sites);
+  const live = edits
+    .filter((e) => !e.withdrawn)
+    .flatMap((e) => {
+      const forced = e.sites.some((p) => force(p.site));
+      return e.sites.map((p) => ({ ...p, whole: forced || p.after === null }));
+    });
   const changed = new Set(live.map((p) => p.site));
   const removed = new Set(live.filter((p) => p.after === null).map((p) => p.site));
   const refuse = (why: string): never => {
@@ -420,6 +485,30 @@ export function guard(before: LoginDoc, after: LoginDoc, edits: Edit[], packed: 
     if (!changed.has(site) && !own(before.logins, site)) refuse(`${site} came from no edit`);
     if (changed.has(site) && (!normal(is.cred) || is.cred.canary))
       refuse(`${site} is no login to share`);
+  }
+  for (const site of named) {
+    const is = own(after.logins, site)?.cred ?? null;
+    if (!eq(own(after.history, site)?.at(-1)?.cred ?? null, is))
+      refuse(`${site} is not the last state in its history`);
+    if (!is || !changed.has(site)) continue;
+    const was = own(before.logins, site)?.cred ?? {};
+    // Made from the login that was there, or from the whole one an edit put in its place. From
+    // there on only the fields that the edits name may differ.
+    const parts = live.filter((p) => p.site === site);
+    const from = parts.flatMap((p, i) =>
+      p.whole ? [{ base: p.after ?? {}, later: parts.slice(i + 1) }] : [],
+    );
+    const other = [{ base: was, later: parts }, ...from].map(({ base, later }) => {
+      const [a, b] = [normal(base) ?? base, normal(is) ?? is];
+      return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+        (f) =>
+          !eq(a[f], b[f]) &&
+          !later.some((p) => own(p.fields, f)) &&
+          (KNOWN.has(f) || !eq(b[f], was[f])),
+      );
+    });
+    if (other.every((fields) => fields.length))
+      refuse(`${site}: ${other[0]?.join(", ")} changed, and no edit names it`);
   }
   for (const site of new Set([...Object.keys(before.history), ...Object.keys(after.history)])) {
     const [was, is] = [own(before.history, site) ?? [], own(after.history, site) ?? []];

@@ -25,8 +25,11 @@ const SEEDS = Number(process.env.MODEL_SEEDS ?? 150);
 const FROM = Number(process.env.MODEL_FROM ?? 1);
 const SITES = ["a", "b", "c", "d"];
 const SCALARS = ["username", "password", "previousPassword", "tryingPassword", "codesInbox"];
-/** Saves nobody asked an older value from; the others may bring one back. */
-type Op = "edit" | "undo" | "restore" | "share" | "take" | "rollback";
+/**
+ * What a process is at. In an `edit` no older value is asked for; a `copy` is the same with a login
+ * that lost its mark (JSON), which may make a login that is gone again. `move`: put on another site.
+ */
+type Op = "edit" | "copy" | "move" | "replace" | "undo" | "restore" | "share" | "take" | "rollback";
 
 const never = <T>() => new Promise<T>(() => {});
 const mulberry = (seed: number) => {
@@ -73,7 +76,7 @@ async function run(seed: number) {
   let healed = false;
   let downUntil = 0;
   /** Every edit that was ever in a log, by id. */
-  const edits = new Map<string, { edit: Edit; op: Op }>();
+  const edits = new Map<string, { edit: Edit; op: Op; saw: Raw | null | undefined }>();
   const usedCodes = new Set<string>();
   const seenEdits = new Set<string>();
 
@@ -146,15 +149,44 @@ async function run(seed: number) {
     const part = known?.edit.sites.find((p) => p.site === site);
     const was = before.at(-1) ?? null;
     const codes = (c: Raw | null) => (c?.recoveryCodes as string[] | undefined) ?? [];
-    // Somebody asked for an older value; or there was no login (one renamed there and back again).
-    const free = known?.op !== "edit" || op === "share" || !was;
-    if (free) for (const c of codes(is)) usedCodes.delete(`${site}:${c}`);
+    // Somebody asked for an older value.
+    const asked = known?.op !== "edit" && known?.op !== "copy";
+    if (asked || op === "share" || !was)
+      for (const c of codes(is)) usedCodes.delete(`${site}:${c}`);
     if (is) for (const c of codes(was)) if (!codes(is).includes(c)) usedCodes.add(`${site}:${c}`);
     if (!part) return;
     // A set of recovery codes is of one making: two sets mixed hold dead codes.
     if (new Set(codes(is).map((c) => c.split("-")[0])).size > 1)
       fail(`${site}: mixed recovery codes`);
-    if (free || eq(is, was)) return;
+    // A rename takes away the login that its maker read and put elsewhere, not a newer one.
+    if (part.remove && was && known?.saw && op !== "share" && !eq(was, known.saw))
+      fail(`${site}: a rename dropped a login its maker never saw`);
+    // `previousPassword` is an older password by design: after an undo the same one is right again.
+    // Nor is a value old when this edit made it, and somebody restored it from the history of a
+    // machine where the edit still waited (seed 8244).
+    const isOld = (f: string) =>
+      is?.[f] &&
+      f !== "previousPassword" &&
+      firstWith(site, f, is[f]) !== known &&
+      before.some((c) => eq(c?.[f], is[f]));
+    if (!was) {
+      // Made new, from nothing old; a rename there and back brings the login of the other site.
+      const renamed = known?.saw !== undefined; // also when the other site is gone by then
+      if (known?.op === "edit" && op !== "share" && !renamed)
+        for (const f of SCALARS) if (isOld(f)) fail(`${site}.${f}: made with an older value`);
+      return;
+    }
+    if (asked || eq(is, was)) return;
+    if (op === "share") {
+      // This machine's side wins: with the fields it changed, or as a whole login when it removes or
+      // renames the login, or the one there is another account.
+      if (part.remove || part.fields.username || was.username !== part.account) return;
+      for (const f of SCALARS.filter((f) => !eq(is?.[f], was[f]))) {
+        if (!part.fields[f]) fail(`${site}.${f}: a share changed more than its edit`);
+        if (isOld(f)) fail(`${site}.${f} went back to an older value in a share`);
+      }
+      return;
+    }
     // A person would lay an edit only on the login its maker saw: that account, those old values.
     if (was.username !== part.account) fail(`${site}: laid on another account`);
     if ((!is || is.username !== was.username) && !eq(was, part.base))
@@ -165,16 +197,7 @@ async function run(seed: number) {
       const c = part.fields[f];
       if (!c || !eq(c.now, v)) fail(`${site}.${f} was set by no edit`);
       if (!eq(c?.was, w)) fail(`${site}.${f}: laid over a value its maker never saw`);
-      // `previousPassword` is an older password by design: after an undo the same one is right again.
-      // Nor is a value old when this edit made it, and somebody restored it from the history of a
-      // machine where the edit still waited (seed 8244).
-      if (
-        v &&
-        f !== "previousPassword" &&
-        firstWith(site, f, v) !== known &&
-        before.some((c) => eq(c?.[f], v))
-      )
-        fail(`${site}.${f} went back to an older value`);
+      if (isOld(f)) fail(`${site}.${f} went back to an older value`);
     }
     if (is && !part.remove)
       for (const [f, c] of Object.entries(part.fields))
@@ -189,6 +212,10 @@ async function run(seed: number) {
   interface Proc {
     alive: boolean;
     op: Op;
+    /** The login as read just now, while it is moved to another site; null: read earlier. */
+    saw?: Raw | null | undefined;
+    /** Logins it read earlier and still holds. */
+    held: Map<string, Credential>;
     died: Promise<void>;
     end: () => void;
   }
@@ -197,7 +224,7 @@ async function run(seed: number) {
     const died = new Promise<void>((r) => {
       end = r;
     });
-    return { alive: true, op: "edit", died, end };
+    return { alive: true, op: "edit", held: new Map(), died, end };
   };
   const machines = Array.from({ length: 1 + int(3) }, (_, i) => ({
     name: `m${i + 1}`,
@@ -207,10 +234,10 @@ async function run(seed: number) {
   }));
   type Machine = (typeof machines)[number];
   /** Nothing leaves a log unless S3 has it, or it is an undo that has nothing left to take back. */
-  const checkLog = (m: Machine, next: LocalLogins, op: Op) => {
+  const checkLog = (m: Machine, next: LocalLogins, { op, saw }: Proc) => {
     for (const e of next.log)
       if (!edits.has(e.id)) {
-        edits.set(e.id, { edit: e, op });
+        edits.set(e.id, { edit: e, op, saw });
       }
     for (const e of m.local.log) {
       if (next.log.some((x) => x.id === e.id)) continue;
@@ -240,7 +267,7 @@ async function run(seed: number) {
         if (then !== was && m.diskFull && chance(0.5)) throw new Error("ENOSPC");
         if (then !== was) {
           const stored = JSON.parse(JSON.stringify(then)) as LocalLogins;
-          checkLog(m, stored, p.op);
+          checkLog(m, stored, p);
           m.local = stored;
         }
       } finally {
@@ -358,20 +385,30 @@ async function run(seed: number) {
   };
   const act = async (store: VaultCredentials, p: Proc) => {
     const site = pick(SITES);
-    const as = async <T>(op: Op, fn: () => Promise<T>) => {
+    const as = async <T>(op: Op, fn: () => Promise<T>, saw?: Raw | null) => {
       p.op = op;
+      p.saw = saw;
       try {
         return await fn();
       } finally {
         p.op = "edit";
+        p.saw = undefined;
       }
     };
-    const cred = await store.get(site);
+    /** Old bugs hid behind logins that were read long ago, so some are. */
+    const old = chance(0.15) ? p.held.get(site) : undefined;
+    const cred = old ?? (await store.get(site));
+    if (cred) p.held.set(site, cred);
+    /** As S3 has it, had it not changed since. */
+    const saw = () => {
+      const { recoveryCodes, passkeys: _none, ...rest } = JSON.parse(JSON.stringify(cred)) as Raw;
+      return { ...rest, ...((recoveryCodes as string[]).length ? { recoveryCodes } : {}) };
+    };
     if (chance(0.3)) await wait(int(chance(0.2) ? 60_000 : 500)); // others write meanwhile
     const what = rnd();
     /** A put that says ok left its values in an edit. */
-    const put = async (next: ReturnType<typeof login> | Credential) => {
-      await store.put(site, next);
+    const put = async (next: ReturnType<typeof login> | Credential, replace = false) => {
+      await store.put(site, next, { replace });
       for (const f of ["username", "password", "tryingPassword"] as const) {
         const v = (next as Credential)[f];
         const kept = (e: Edit) => e.sites.some((x) => x.site === site && x.fields[f]?.now === v);
@@ -390,7 +427,12 @@ async function run(seed: number) {
       return void (await Promise.all(
         [changed(cred), changed(cred)].map((c) => store.put(site, c)),
       ));
-    if (what < 0.5) return put(login());
+    if (what < 0.48) return put(login(), chance(0.5)); // refused when it is over one nobody read
+    if (what < 0.5) {
+      const copy = JSON.parse(JSON.stringify(changed(cred))) as Credential;
+      if (chance(0.3)) return as("replace", () => put(copy, true));
+      return as("copy", () => put(copy));
+    }
     if (what < 0.54) return void (await store.remove(site));
     if (what < 0.68) {
       // Tried on the site, refused there, taken back. A wrapper may add a role in between.
@@ -406,17 +448,25 @@ async function run(seed: number) {
     if (what < 0.86) {
       const other = pick(SITES.filter((s) => s !== site));
       const there = await store.get(other);
-      const done: Receipt = await store.change(
-        chance(0.5) && !there
-          ? [
-              { site: other, cred },
-              { site, cred: null },
-            ] // a rename
-          : [
-              { site, cred: changed(cred) },
-              { site: other, cred: there ? changed(there) : login() },
-            ],
-      );
+      const move = chance(0.5) && !there;
+      if (move && !old && chance(0.3)) {
+        await as("move", () => store.put(other, cred));
+        return void (await as("edit", () => store.remove(site), saw()));
+      }
+      const done: Receipt = move
+        ? await as(
+            "edit",
+            () =>
+              store.change([
+                { site: other, cred },
+                { site, cred: null },
+              ]),
+            old ? null : saw(),
+          )
+        : await store.change([
+            { site, cred: changed(cred) },
+            { site: other, cred: there ? changed(there) : login() },
+          ]);
       if (!chance(0.4)) return;
       total.undos++;
       return as("undo", () => store.undo(done));

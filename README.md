@@ -19,9 +19,9 @@ Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice 
 | `details` on a credential | Fixed facts a site asks for besides the login (`memberNumber`, `deliveryPostal`, `warehouse`), by camelCase name (`DETAIL_NAME`). Sealed, shared and kept in history like any field. A login field's name (`RESERVED_DETAILS`) is refused. |
 | `keychainKey({ service })` | The seal key, kept in the macOS Keychain. Made on first use. |
 | `envCredentials(env, { prefix })` | The same logins read from env, for containers. Read-only. |
-| `vaultCredentials({ file, cipher, remote })` | Every login in one file in S3, with a sealed copy and a write-ahead log here. A put is safe on this disk before it returns, then a conditional PUT lands it (`If-Match`); S3 down or slow: reads answer from the copy after 3 s, writes wait. A put is only the fields you changed in the login you read (`{ ...login, password }`), so an old copy brings no old password back. `change(edits)` lands several logins whole or not at all. The same field changed on two machines is a `LoginClash`: both stay until `share({ sites })` (this machine's wins) or `take({ sites, overwrite: true })` (the other's); the history keeps the one that lost. Steps: `how-it-works/optimistic-concurrency-control.md`. |
+| `vaultCredentials({ file, cipher, remote })` | Every login in one file in S3, with a sealed copy and a write-ahead log here. A put is safe on this disk before it returns, then a conditional PUT lands it (`If-Match`); S3 down or slow: reads answer from the copy after 3 s, writes wait. `file` is a folder. A put is only the fields you changed in the login you read (`{ ...login, password }`), so an old copy brings no old password back. A login you did not read is not put over one that is there: `ReadFirst`, unless `put(site, login, { replace: true })`. Your own last put of the site counts as read. `change(edits)` lands several logins whole or not at all; rename with it. The same field changed on two machines is a `LoginClash`: both stay until `share({ sites })` (the fields this machine changed win) or `take({ sites, overwrite: true })` (the other's); the history keeps the one that lost. Steps: `how-it-works/optimistic-concurrency-control.md`. |
 | … undo, history, rollback | Putting a login back as you read it undoes your own put; `undo(receipt)` undoes a `change`. Both refuse (`MovedOn`) when what they would take back changed again. `versions(site)`, `restore(site, v)`: 100 states a login, field names only. `fileVersions()`, `rollback(id, { yes })`: the whole file from an old S3 version, as a new save. |
-| … `status()`, `onSharedError`, `onBusy` | What waits for S3 (names, time, clash or not). Every failed check or save, clash and late undo. More than `busyAbove` (100) saves in an hour. No value in any of them. |
+| … `status()`, `onSharedError`, `onBusy` | What waits for S3 (names, time, clash or not). Every failed check or save, clash and late undo. More than `busyAbove` (100) saves in an hour. No value in any of them. `get` and `list` throw `NeverRead` when this machine never had the logins and S3 does not answer. |
 | `s3LoginRemote({ client, bucket, key })` | The file in S3. `client` can be a function, called at the first request. The bucket needs versioning, and `s3:ListBucket` (without it a missing file reads as 403). `memoryLoginRemote()` is the same for tests. Only `init(logins)` creates the file. |
 | `ssmEnvStore(ssm, "/app/config")` | Named values (API keys, tokens), one SSM SecureString each. Each value is decrypted once per version per process (every read is a KMS request, billed past 20k a month). |
 | `envFileStore("~/.myapp/.env")` | The same, in a local 0600 `.env`. Expiry is a comment above the line. |
@@ -60,7 +60,7 @@ import {
 } from "credvault";
 
 const logins = vaultCredentials({
-  file: "~/.myapp/logins.vault.json",
+  file: "~/.myapp/logins.vault",
   cipher: aesGcmCipher(keychainKey({ service: "myapp" })),
   remote: s3LoginRemote({
     client: async () => new (await import("@aws-sdk/client-s3")).S3Client({}),

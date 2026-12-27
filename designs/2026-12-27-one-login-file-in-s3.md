@@ -57,7 +57,7 @@ interface LoginDoc {
   savedBy: string;        // the machine
   logins: Record<string, { cred: object; edit: string }>;     // edit: id of the change that last touched it
   history: Record<string, { v: number; at: string | null; edit: string; cred: object | null }[]>; // oldest first, 100 a site; null: removed
-  saves: string[];        // times of saves in the last hour, at most 1,000: what the alert counts
+  saves: string[];        // times of saves in the last hour, at most 1,001: what the alert counts
   alertedAt?: string;
 }
 ```
@@ -70,15 +70,19 @@ Untouched logins and unknown keys pass through as raw JSON: an older client neve
 
 ### The local file (Durability, Blast radius)
 
-One sealed file: `{ format, etag, doc, log, localOnly }`, written by temp file and rename, under `withFileLock`.
+A 0700 folder. Each state is one sealed 0600 file with the next number, 12 digits; the highest is the state: `{ format, etag, doc, log, localOnly, writes }`.
 
 - `doc`: the last S3 document seen. `etag`: its tag.
 - `log`: changes not known to be in S3, in order. This is the write-ahead log. The login and the fact that it waits are one write, which closes case 3.
 - `localOnly`: canaries. They never travel.
 
-A process that slept can lose the lock: the rename asks once more whether it still holds it, and starts over if not. The folder is synced after the rename, so a power cut keeps the write.
+- `writes`: the ids of the last 200 writes, so a state says which write made which number.
 
-Its path is new (`<credentialsFile minus .json>.vault.json`), so a process on the old code cannot rewrite it and drop the log.
+A change reads n and links a synced temp file to n+1. `link` fails when the name is taken: read again. Then it syncs the folder and reads the newest state: when that one names another write for n+1, the number was cleaned and used again while this process slept, so it starts over. Only then does the put return. 8 old states stay. A newest state that cannot be opened is refused, never skipped. The argument: `how-it-works/local-login-folder.md`.
+
+The first build had one file under `withFileLock`. Two processes that both took over a stale lock lost acknowledged edits (review, 12-27); a second look before the rename made the window smaller, not zero.
+
+Its path is new (`<credentialsFile minus .json>.vault`), so a process on the old code cannot rewrite it and drop the log.
 
 ### A change
 
@@ -102,23 +106,23 @@ interface Edit {
 
 One edit can name several sites (a role move, a rename). All of it lands or none of it.
 
-**Merge** of an edit onto a document, per field: the value there is `was`, set it. The value there is already `now`, nothing to do. Else it is a clash. Also a clash: the username there is not `account` (case 2); the login is gone, or exists where there was none. `passkeys`, `roles` and `details` merge item by item. `recoveryCodes` is one value: a new set replaces the old one, two new sets clash (case 4), and using up codes (a subset of `was`) merges as the removal of those codes.
+**Merge** of an edit onto a document, per field: the value there is `was`, set it. The value there is already `now`, nothing to do. Else it is a clash. Also a clash: the username there is not `account` (case 2); the login is gone, or exists where there was none. `passkeys`, `roles` and `details` merge item by item; one passkey with two `signCount` values takes the higher. `recoveryCodes` is one value: a new set replaces the old one, two new sets clash (case 4), and using up codes (a subset of `was`) merges as the removal of those codes.
 
 Two clashes the first draft missed (found while building, 12-26):
 
 - **Removal, another username.** They touch every field, so they land only on exactly the login they were made on (`base`). Else a removal deletes a password somebody just saved, and a rename puts one account's new field on another.
-- **History full.** The history keeps 100 states a site, so an edit that waits long enough could land, lose its answer, and find its id gone. When the history is full and `on` is not in it either, nobody can tell: a clash.
+- **History full.** The history keeps 100 states a site, so an edit that waits long enough could land, lose its answer, and find its id gone. When the history is full and `on` is not in it either, nobody can tell: a clash. `on` is the login's last edit when the edit is made, not when the login was read. When a later edit of the same site in the same log is in the history, the earlier ones had their turn: they are done.
 
-A clash keeps the edit in the log and is reported. Later edits of the same sites wait behind it; other sites go on. The reader on that machine sees `after`. A person picks: `share({sites})` lays this machine's login over the other, `take({sites, overwrite})` drops the edit. What loses goes to the history. An edit that is given up is marked `withdrawn` and still travels: its save adds two history entries (what it held, then the login that stands) and changes no login. Both calls act on the whole edit, also when only one of its sites is named.
+A clash keeps the edit in the log and is reported. Later edits of the same sites wait behind it; other sites go on. The reader on that machine sees the fields of the edit over the login as it is now. A person picks: `share({sites})` lands exactly that, `take({sites, overwrite})` drops the edit. (The first build showed and shared the whole `after`: a clash on one field then brought an old password back. `after` counts whole only for a removal, another username, or when the login there is gone, another account or unreadable.) What loses goes to the history. An edit that is given up is marked `withdrawn` and still travels: its save adds two history entries (what it held, then the login that stands) and changes no login. Both calls act on the whole edit, also when only one of its sites is named.
 
 ### Save (a compare-and-swap loop)
 
-1. Under the file lock: compute the edit against the current view, append it to the log, write. The put is now safe.
+1. In one change of the local folder: compute the edit against the current view, append it to the log, write. The put is now safe.
 2. GET with `If-None-Match: etag`. An edit whose id is in the history already landed: drop it. This answers a lost reply.
 3. Merge every waiting edit in order. Add a history entry per touched site. `version + 1`.
 4. Guard (below). PUT with `If-Match: <the etag read>`.
 5. 412 or 409: another save won. Go to 2 with jittered backoff, at most 8 tries or 10 s; then the edit waits and is reported.
-6. Under the lock: keep the document if its version is higher than the one held; drop the landed edits from the log.
+6. In one local change: keep the document if its version is higher than the one held; drop the landed edits from the log.
 
 No lock is held over the network. Two processes that send one edit are safe: the loser finds the id. A process killed at any line leaves the edit in the log or its id in the document.
 
@@ -126,23 +130,25 @@ A timeout is unknown, not failed (RS-5): the edit stays and step 2 settles it.
 
 ### Read
 
-GET with `If-None-Match`, 3 s limit, one answer shared for 2 s across calls in a process, then the local copy. After a failed or slow check the process answers from the local copy for 30 s before it asks again (RS-14), so a list of 846 logins waits once, not 846 times; a save always asks. A login with waiting edits is the merge of both, or `after` on a clash. An answer that is missing (404), cannot be opened, or has a lower version than the one held is refused and reported; the local copy answers and nothing is written. Only `init` creates the object (`If-None-Match: *`).
+GET with `If-None-Match`, 3 s limit, one answer shared for 2 s across calls in a process, then the local copy. After a failed or slow check the process answers from the local copy for 30 s before it asks again (RS-14), so a list of 846 logins waits once, not 846 times; a save always asks. A login with waiting edits is the merge of both; on a clash the edit's fields win here. When no document was ever here and the check fails, `get` and `list` throw `NeverRead`: "no login" would be a guess. An answer that is missing (404), cannot be opened, or has a lower version than the one held is refused and reported; the local copy answers and nothing is written. Only `init` creates the object (`If-None-Match: *`).
 
 ### Guard, before every PUT (Blast radius)
 
-Refuse, throw `GuardRefused`, keep the edit, when: a login not named by the edits differs from the document read; a login is gone that no edit removes; history shrank other than by the 100 cap; the version is not the read one + 1; a touched login does not parse; the packed bytes do not unpack to the same document.
+Refuse, throw `GuardRefused`, keep the edit, when: a login not named by the edits differs from the document read; a login is gone that no edit removes; history shrank other than by the 100 cap; the version is not the read one + 1; a touched login does not parse, differs in a field that no edit names (a forced edit or a removal: from its whole login on), or is not the last state in its history; the packed bytes do not unpack to the same document.
 
 ### Undo and rollback (Recovery)
 
 - `put` returns nothing (the interface stays). `change(edits)` answers a receipt: the edit id and each login before it. `undo(receipt)` takes back the fields that edit changed, found by its id in the history, each only while it still holds what the edit gave it; else `MovedOn` and nothing changes. (The first draft wanted the login's last edit to be that id. Then another machine's new role would block the way back from a refused password.) An undo of an edit that waits is one more edit; of one that clashes, it withdraws it.
 - A put of a login exactly as it was read, after a put from that same read, is `undo` of that put. Roles that differ from the read but are the ones the login here has by now are a wrapper's, and do not count (case 1). Any other field that differs makes it a normal put: two processes that both say "this code is used" must not take back the password one of them saved (the random model found this, seed 28366).
 - Several puts from one read: what they set counts as read. A field that is as it was read, in a put that changes something else, is only old: the newer value stays.
+- A put of a login without the mark of a read (typed in, or through JSON) over one that is there: compared with the last put of this process on that site, so a sign-up that puts its login again with `madeAt` changes `madeAt` only. No such put, or a field would go back to a value the history holds, or get back an item of one, such as a used code (the model found both): `ReadFirst`, and nothing is kept. `put(site, cred, { replace: true })` means this whole login, over whatever is there.
+- Rename: `change([{ site: to, cred }, { site: from, cred: null }])`. The removal is of `from` as `cred` was read, so a newer password there is a clash. When `from` is gone by then, the login as read still goes to `to`. A `remove(from)` after a put of that read on another site follows the same rule; a `remove` alone is of what is there now.
 - `restore(site, v)`: a history entry as a normal edit.
 - `fileVersions()` and `rollback(versionId)`: an old object's logins as a new save, version + 1. History is kept and gets an entry per login that changed. Shows which logins change first; writes only with `yes`. When the object is missing, unreadable or older, it is written over on the newest document known (the copy here, or the newest of the last 20 old versions that opens), so no save after the chosen version leaves the history.
 
 ### Alert
 
-A save adds its time to `saves`. Above the limit, and not in the last hour already, the client that made the save calls `onBusy(count)`; autobrowse shows a banner and sends its note. A bulk copy is one save.
+A save adds its time to `saves`. Above the limit, and not in the last hour already, the client that made the save calls `onBusy(count)`, also when it learns only later that the save landed; autobrowse shows a banner and sends its note. A bulk copy is one save.
 
 ### Password change on a site (three steps)
 
@@ -177,7 +183,9 @@ If step 3 cannot finish (a captcha, a person), both stay and the next real sign-
 | A clock jumps | Nothing: no rule uses a clock but the alert's hour |
 | The object is deleted | Refused, reported; `rollback` brings a version back |
 | A bug drops logins | The guard refuses. If the guard has the bug too: `rollback` |
-| The local file is corrupt | Reported, never overwritten; moved aside by a person, the document comes from S3 again. Waiting edits in it are lost: they were only there |
+| The newest local state is corrupt | Reported, never overwritten or skipped; moved aside by a person, the state before it is used, and the document comes from S3 again. Edits that only the corrupt one held are lost |
+| The disk is full | The put throws, the temp file goes, the state stands |
+| The Keychain does not answer | An error. Only "not found" makes a new key: a second key would lose every file of the first |
 
 ## Stall test
 

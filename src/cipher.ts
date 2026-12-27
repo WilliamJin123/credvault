@@ -85,28 +85,49 @@ const TRUST = "-T /usr/bin/security";
 const ACCOUNT = "credentials-key";
 const ids = (item: KeychainItem) => `-s ${item.service} -a ${item.account ?? ACCOUNT}`;
 
-function store(item: KeychainItem, hex: string): void {
-  const added = security(`add-generic-password ${ids(item)} -w ${hex} -U ${TRUST}`);
+/** What `security` exits with. */
+const NOT_FOUND = 44;
+const EXISTS = 45;
+
+/** A new item. False: there is one by now, and it was left as it is. */
+function add(item: KeychainItem, hex: string): boolean {
+  const added = security(`add-generic-password ${ids(item)} -w ${hex} ${TRUST}`);
+  if (added.status === EXISTS) return false;
   if (added.status !== 0)
-    throw new Error(`keychain: could not store the key (${added.out.trim().slice(0, 120)})`);
+    throw new Error(`keychain: could not store the key (exit ${added.status})`);
+  return true;
+}
+
+/** The key; null when there is no item. Any other failure throws: a new key would lose every file of the old one. */
+function find(item: KeychainItem): string | null {
+  const found = security(`find-generic-password ${ids(item)} -w`);
+  if (found.status === NOT_FOUND) return null;
+  const hex = found.status === 0 ? found.out.match(/\b[0-9a-f]{64}\b/)?.[0] : undefined;
+  if (!hex)
+    throw new Error(
+      found.status === 0
+        ? `keychain: the item ${item.service} holds no key`
+        : `keychain: could not read the key (exit ${found.status}); is the Keychain locked?`,
+    );
+  return hex;
 }
 
 /**
- * The 32-byte key from the login Keychain; created on first use with the
- * `security` tool trusted, so no dialog on later reads. Throws off macOS
- * or when the Keychain says no.
+ * The 32-byte key from the login Keychain; created with the `security` tool
+ * trusted, so no dialog on later reads, and only when the Keychain says
+ * there is none. Throws off macOS or when the Keychain says no.
  */
 export function keychainKey(item: KeychainItem): Buffer {
   if (process.platform !== "darwin") throw new Error("keychain cipher needs macOS");
   // One `security` subprocess per item per process: the key does not change while we run.
   const cached = keyCache.get(ids(item));
   if (cached) return cached;
-  const found = security(`find-generic-password ${ids(item)} -w`);
-  let hex = found.status === 0 ? found.out.match(/\b[0-9a-f]{64}\b/)?.[0] : undefined;
+  let hex = find(item);
   if (!hex) {
-    hex = randomBytes(32).toString("hex");
-    store(item, hex);
+    const made = randomBytes(32).toString("hex");
+    hex = add(item, made) ? made : find(item); // another process was first: its key
   }
+  if (!hex) throw new Error("keychain: the key is there and not there; try again");
   const key = Buffer.from(hex, "hex");
   keyCache.set(ids(item), key);
   return key;
@@ -115,11 +136,10 @@ const keyCache = new Map<string, Buffer>();
 
 /** Re-store the existing key with the tool trusted (an item made before `TRUST` prompts on every read). */
 export function trustKeychainKey(item: KeychainItem): "retrusted" | "none" {
-  const found = security(`find-generic-password ${ids(item)} -w`);
-  const hex = found.out.match(/\b[0-9a-f]{64}\b/)?.[0];
-  if (found.status !== 0 || !hex) return "none";
+  const hex = find(item);
+  if (!hex) return "none";
   security(`delete-generic-password ${ids(item)}`);
-  store(item, hex);
+  if (!add(item, hex)) throw new Error("keychain: the old item could not be removed");
   keyCache.delete(ids(item));
   return "retrusted";
 }

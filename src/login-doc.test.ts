@@ -183,9 +183,37 @@ describe("the guard", () => {
     ["the version jumps", (d) => void d.version++],
     ["the version stays", (d) => void d.version--],
     ["the login does not parse", (d) => void delete d.logins.a?.cred.username],
+    [
+      "a field that no edit names changed",
+      (d) => {
+        for (const c of [d.logins.a?.cred, d.history.a?.at(-1)?.cred])
+          Object.assign(c ?? {}, { username: "somebody" });
+      },
+    ],
+    [
+      "the login is not the last state in its history",
+      (d) => void Object.assign(d.logins.a ?? {}, { cred: u({ password: "other" }) }),
+    ],
     ["a key it does not know changed", (d) => void Object.assign(d, { format: 2 })],
   ])("refuses: %s", (_why, change) => {
     expect(save(change)).toThrow(GuardRefused);
+  });
+
+  it("a forced edit is its fields over the login there, or the whole login it holds", () => {
+    const there = start({ a: u({ username: "v", password: "theirs", url: "https://v.io" }) });
+    const saved = (more: Partial<Raw>, force: boolean) => {
+      const doc = stamp(land(there, [e], () => true).doc, there, {
+        by: "m",
+        now: 0,
+        busyAbove: 9,
+      }).doc;
+      for (const c of [doc.logins.a?.cred, doc.history.a?.at(-1)?.cred])
+        Object.assign(c ?? {}, more);
+      return () => guard(there, doc, [e], pack(doc), () => force);
+    };
+    expect(saved({}, true)).not.toThrow();
+    expect(saved({}, false)).toThrow(GuardRefused);
+    expect(saved({ tryingPassword: "x" }, true)).toThrow(/tryingPassword/);
   });
 
   it("refuses bytes that are another document", () => {
