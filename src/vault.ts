@@ -68,9 +68,15 @@ export class LoginClash extends Error {
     readonly sites: string[],
     /** Names, never values. */
     readonly fields: string[],
+    /** Made on a login that is not there any more: `share` refuses it. */
+    readonly outdated = false,
   ) {
     super(
-      `${sites.join(", ")}: another change got there first (${fields.join(", ") || "an earlier change of it waits"}); share this machine's login, or take the other`,
+      `${sites.join(", ")}: another change got there first (${fields.join(", ") || "an earlier change of it waits"}); ${
+        outdated
+          ? "sharing this one could bring an old password back: take the other, then make the change (a rename, a removal) again"
+          : "share this machine's login, or take the other"
+      }`,
     );
     this.name = "LoginClash";
   }
@@ -84,11 +90,17 @@ export class MovedOn extends Error {
   }
 }
 
-/** A login that nobody read here is not put over one that is there: it could bring an old password back. Nothing was kept. */
+/** The put was made from no login read here, and could bring an old password back. Nothing was kept. */
 export class ReadFirst extends Error {
-  constructor(readonly site: string) {
+  constructor(
+    readonly site: string,
+    /** This process put it, and it was renamed or removed elsewhere since. */
+    readonly gone = false,
+  ) {
     super(
-      `${site}: there is a login already; get it and put that with your change, or put with { replace: true } to replace the whole login`,
+      gone
+        ? `${site}: the login that was put here is gone, renamed or removed since; put with { replace: true } to make it again`
+        : `${site}: there is a login already; get it and put that with your change, or put with { replace: true } to replace the whole login`,
     );
     this.name = "ReadFirst";
   }
@@ -162,13 +174,13 @@ export interface VaultStatus {
 export interface VaultCredentials extends CredentialStore {
   /**
    * Only what the caller changed: in the login it read here (`{ ...login, password }`), else in the
-   * one it put here before. A login from nowhere over one that is there throws `ReadFirst`, unless
-   * `replace`.
+   * one it put here before. `ReadFirst`, unless `replace`: a login from nowhere over one that is
+   * there, or the login of before again when that one changed or went since.
    */
   put(site: string, cred: CredentialInput, o?: LoginPutOptions): Promise<void>;
   /**
    * Forget the login that is there now; true when there was one. After a put of that login, as read
-   * here, on another site: only when it is still the login that was read.
+   * here, on another site: only when it is still the login that was read, until it is read again.
    */
   remove(site: string): Promise<boolean>;
   /**
@@ -180,8 +192,9 @@ export interface VaultCredentials extends CredentialStore {
   /** Put back what a `change` replaced. Throws `MovedOn` when a login changed again since. */
   undo(receipt: Receipt): Promise<void>;
   /**
-   * Send every waiting edit. On the named sites this machine's login wins a clash. Answers the sites
-   * that are in S3 now; failures go to `onSharedError`.
+   * Send every waiting edit. On the named sites this machine's login wins a clash, but for an edit
+   * that would remove a newer login or bring an old password back: that one stays until `take` gives
+   * it up. Answers the sites that are in S3 now; failures go to `onSharedError`.
    */
   share(o?: { sites?: string[] }): Promise<string[]>;
   /**
@@ -484,6 +497,7 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     if (read?.site === site && !replace) return readPart(v, site, cred, read);
     const { cred: have, on } = look(v, site);
     const base = lastPut.get(site);
+    if (base && !have && !replace) throw new ReadFirst(site, true);
     if (have && base && !replace) {
       const part = partOf(have, { site, on, base, fields: diff(base, cred) }, cred);
       // A field that goes back to what it once was: a copy from before that put, not made from it.
@@ -494,6 +508,8 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       const old = ([f, c]: [string, Part["fields"][string]]) =>
         once.some((state) => state && goesBack(c, own(state, f)));
       if (Object.entries(part?.fields ?? {}).some(old)) throw new ReadFirst(site);
+      // Nothing new in it, but another login there: "ok" would say that this one was kept.
+      if (!part && Object.keys(diff(normal(have) ?? have, cred)).length) throw new ReadFirst(site);
       return part;
     }
     const part = wholePart(v, site, cred);
@@ -558,11 +574,11 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
   };
   /** Every clash once per process, and again for the edits just made or asked for. */
   const tell = (asked: ReadonlySet<string>) => {
-    for (const { edit, fields } of viewOf(here()).stuck) {
+    for (const { edit, fields, outdated } of viewOf(here()).stuck) {
       if (told.has(edit.id) && !asked.has(edit.id)) continue;
       told.add(edit.id);
       const sites = edit.sites.map((p) => p.site);
-      report(sites[0] ?? "*", new LoginClash(sites, fields), "write");
+      report(sites[0] ?? "*", new LoginClash(sites, fields, outdated), "write");
     }
   };
   /** An undo that S3 did not take because the login had moved on there. */
@@ -600,7 +616,8 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       return;
     }
     const read = isRead(g) ? g.read : undefined;
-    if (!read) await fresh(); // is there one already?
+    // Is there one already? And an edit made on a login of 100 saves ago would clash.
+    await fresh();
     let made: Edit[] = [];
     let tooLate = false;
     let undone = false;
@@ -641,7 +658,7 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     if (all.some((e) => e.cred?.canary))
       throw new Error("a canary is put alone: it stays on its machine");
     if (all.some((e) => !e.cred)) await known();
-    else if (!all.every(isRead)) await fresh();
+    else await fresh();
     for (const { site, read } of all) if (read && read.site !== site) movedOff.set(read.site, read);
     let edit = newEdit([]);
     let before: Receipt["before"] = {};
@@ -722,6 +739,7 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
   return {
     async get(site) {
       await fresh();
+      movedOff.delete(site); // a removal from here on is of what this read gives
       const l = here();
       const canary = own(l.localOnly, site);
       if (canary) return readable(site, canary);
@@ -802,8 +820,10 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
         const give = (e: Edit) => written.some((site) => partIn(e, site));
         return { ...l, log: l.log.map((e) => (give(e) ? { ...e, withdrawn: true as const } : e)) };
       });
-      for (const site of written) lastPut.delete(site);
       const over = l.log.filter((e) => e.withdrawn);
+      // Also the other sites of what was given up: a rename made again puts its new name again.
+      for (const site of [...written, ...over.flatMap((e) => e.sites.map((p) => p.site))])
+        lastPut.delete(site);
       if (over.length) await send(over);
       return { written, kept };
     },

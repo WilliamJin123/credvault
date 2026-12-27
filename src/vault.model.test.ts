@@ -27,9 +27,20 @@ const SITES = ["a", "b", "c", "d"];
 const SCALARS = ["username", "password", "previousPassword", "tryingPassword", "codesInbox"];
 /**
  * What a process is at. In an `edit` no older value is asked for; a `copy` is the same with a login
- * that lost its mark (JSON), which may make a login that is gone again. `move`: put on another site.
+ * that lost its mark (JSON), which may make a login that is gone again. `retype`: the login this
+ * process put there last, once more. `move`: put on another site.
  */
-type Op = "edit" | "copy" | "move" | "replace" | "undo" | "restore" | "share" | "take" | "rollback";
+type Op =
+  | "edit"
+  | "copy"
+  | "retype"
+  | "move"
+  | "replace"
+  | "undo"
+  | "restore"
+  | "share"
+  | "take"
+  | "rollback";
 
 const never = <T>() => new Promise<T>(() => {});
 const mulberry = (seed: number) => {
@@ -150,7 +161,7 @@ async function run(seed: number) {
     const was = before.at(-1) ?? null;
     const codes = (c: Raw | null) => (c?.recoveryCodes as string[] | undefined) ?? [];
     // Somebody asked for an older value.
-    const asked = known?.op !== "edit" && known?.op !== "copy";
+    const asked = !["edit", "copy", "retype"].includes(known?.op ?? "");
     if (asked || op === "share" || !was)
       for (const c of codes(is)) usedCodes.delete(`${site}:${c}`);
     if (is) for (const c of codes(was)) if (!codes(is).includes(c)) usedCodes.add(`${site}:${c}`);
@@ -161,6 +172,11 @@ async function run(seed: number) {
     // A rename takes away the login that its maker read and put elsewhere, not a newer one.
     if (part.remove && was && known?.saw && op !== "share" && !eq(was, known.saw))
       fail(`${site}: a rename dropped a login its maker never saw`);
+    // Also when a person says that this machine's side wins.
+    if (part.remove && was && !eq(was, part.base))
+      fail(`${site}: removed, though it changed since`);
+    if (op === "share" && is && !part.fields.password && !eq(is.password, was?.password))
+      fail(`${site}: a share brought a password along that its edit did not set`);
     // `previousPassword` is an older password by design: after an undo the same one is right again.
     // Nor is a value old when this edit made it, and somebody restored it from the history of a
     // machine where the edit still waited (seed 8244).
@@ -171,6 +187,7 @@ async function run(seed: number) {
       before.some((c) => eq(c?.[f], is[f]));
     if (!was) {
       // Made new, from nothing old; a rename there and back brings the login of the other site.
+      if (known?.op === "retype") fail(`${site}: put again, though it went since`);
       const renamed = known?.saw !== undefined; // also when the other site is gone by then
       if (known?.op === "edit" && op !== "share" && !renamed)
         for (const f of SCALARS) if (isOld(f)) fail(`${site}.${f}: made with an older value`);
@@ -178,9 +195,10 @@ async function run(seed: number) {
     }
     if (asked || eq(is, was)) return;
     if (op === "share") {
-      // This machine's side wins: with the fields it changed, or as a whole login when it removes or
-      // renames the login, or the one there is another account.
-      if (part.remove || part.fields.username || was.username !== part.account) return;
+      // This machine's side wins: with the fields it changed, or as a whole login when it removes it,
+      // or sets a password for another account than the one there.
+      const another = part.fields.username || was.username !== part.account;
+      if (part.remove || (another && part.fields.password)) return;
       for (const f of SCALARS.filter((f) => !eq(is?.[f], was[f]))) {
         if (!part.fields[f]) fail(`${site}.${f}: a share changed more than its edit`);
         if (isOld(f)) fail(`${site}.${f} went back to an older value in a share`);
@@ -216,6 +234,10 @@ async function run(seed: number) {
     saw?: Raw | null | undefined;
     /** Logins it read earlier and still holds. */
     held: Map<string, Credential>;
+    /** What it put on a site last, as typed. */
+    last: Map<string, string>;
+    /** The login it puts again now, and whether this machine held that one meanwhile. */
+    again?: { site: string; cred: Credential; held: boolean } | undefined;
     died: Promise<void>;
     end: () => void;
   }
@@ -224,7 +246,7 @@ async function run(seed: number) {
     const died = new Promise<void>((r) => {
       end = r;
     });
-    return { alive: true, op: "edit", held: new Map(), died, end };
+    return { alive: true, op: "edit", held: new Map(), last: new Map(), died, end };
   };
   const machines = Array.from({ length: 1 + int(3) }, (_, i) => ({
     name: `m${i + 1}`,
@@ -264,6 +286,14 @@ async function run(seed: number) {
       try {
         const was = m.local;
         const then = next(was);
+        if (p.again) {
+          const { site, cred } = p.again;
+          const has = (c?: Raw | null) =>
+            c?.username === cred.username && c?.password === cred.password;
+          p.again.held ||=
+            has(then.doc?.logins[site]?.cred) ||
+            then.log.some((e) => e.sites.some((x) => x.site === site && has(x.after)));
+        }
         if (then !== was && m.diskFull && chance(0.5)) throw new Error("ENOSPC");
         if (then !== was) {
           const stored = JSON.parse(JSON.stringify(then)) as LocalLogins;
@@ -409,6 +439,7 @@ async function run(seed: number) {
     /** A put that says ok left its values in an edit. */
     const put = async (next: ReturnType<typeof login> | Credential, replace = false) => {
       await store.put(site, next, { replace });
+      p.last.set(site, JSON.stringify(next));
       for (const f of ["username", "password", "tryingPassword"] as const) {
         const v = (next as Credential)[f];
         const kept = (e: Edit) => e.sites.some((x) => x.site === site && x.fields[f]?.now === v);
@@ -416,6 +447,21 @@ async function run(seed: number) {
           fail(`a put of ${site}.${f} said ok and kept nothing`);
       }
     };
+    const typed = p.last.get(site);
+    if (typed && chance(0.08)) {
+      const again = JSON.parse(typed) as Credential;
+      const more = chance(0.3);
+      if (more) again.details = { ...again.details, [fresh("d")]: fresh("x") };
+      const mine = { site, cred: again, held: false };
+      p.again = mine;
+      await as("retype", () => store.put(site, again)).finally(() => {
+        p.again = undefined;
+      });
+      if (!more && !mine.held) fail(`${site}: put again, said ok, and another login is there`);
+      return;
+    }
+    // What this process takes away or back itself is no login that went.
+    if (what >= 0.42) for (const s of SITES) p.last.delete(s);
     if (!cred) return put(login());
     if (what < 0.35) return put(changed(cred));
     if (what < 0.42) {

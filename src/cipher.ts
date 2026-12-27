@@ -115,14 +115,15 @@ function find(item: KeychainItem): string | null {
 /**
  * The 32-byte key from the login Keychain; created with the `security` tool
  * trusted, so no dialog on later reads, and only when the Keychain says
- * there is none. Throws off macOS or when the Keychain says no.
+ * there is none. Throws off macOS or when the Keychain says no. A key that
+ * `trustKeychainKey` could not put back is used from its spare item.
  */
 export function keychainKey(item: KeychainItem): Buffer {
   if (process.platform !== "darwin") throw new Error("keychain cipher needs macOS");
   // One `security` subprocess per item per process: the key does not change while we run.
   const cached = keyCache.get(ids(item));
   if (cached) return cached;
-  let hex = find(item);
+  let hex = find(item) ?? find(spareOf(item));
   if (!hex) {
     const made = randomBytes(32).toString("hex");
     hex = add(item, made) ? made : find(item); // another process was first: its key
@@ -134,12 +135,41 @@ export function keychainKey(item: KeychainItem): Buffer {
 }
 const keyCache = new Map<string, Buffer>();
 
-/** Re-store the existing key with the tool trusted (an item made before `TRUST` prompts on every read). */
+/** Where the key is while `trustKeychainKey` moves it. */
+const spareOf = (item: KeychainItem): KeychainItem => ({
+  ...item,
+  service: `${item.service}.spare`,
+});
+
+/**
+ * Re-store the existing key with the tool trusted (an item made before `TRUST` prompts on every read).
+ * macOS changes the trust of an item only through a dialog, so the item is made anew: first a spare
+ * item, read back, then the old one goes. Killed or refused on any line, the key is in one of the two,
+ * and `keychainKey` and the next run of this look in both.
+ */
 export function trustKeychainKey(item: KeychainItem): "retrusted" | "none" {
-  const hex = find(item);
+  const spare = spareOf(item);
+  const hex = find(item) ?? find(spare);
   if (!hex) return "none";
-  security(`delete-generic-password ${ids(item)}`);
-  if (!add(item, hex)) throw new Error("keychain: the old item could not be removed");
-  keyCache.delete(ids(item));
-  return "retrusted";
+  add(spare, hex);
+  if (find(spare) !== hex)
+    throw new Error(`keychain: ${spare.service} holds another key; nothing was changed`);
+  const gone = security(`delete-generic-password ${ids(item)}`).status;
+  if (gone !== 0 && gone !== NOT_FOUND)
+    throw new Error(`keychain: the old item could not be removed (exit ${gone}); it is as it was`);
+  let why = "";
+  for (let n = 0; n < 3; n++) {
+    try {
+      add(item, hex);
+      if (find(item) !== hex) throw new Error("keychain: the new item holds another key");
+      security(`delete-generic-password ${ids(spare)}`);
+      keyCache.delete(ids(item));
+      return "retrusted";
+    } catch (err) {
+      why = (err as Error).message;
+    }
+  }
+  throw new Error(
+    `${why}. The key is safe in the item ${spare.service} and is used from there: unlock the Keychain, then run this again, and do not delete that item`,
+  );
 }

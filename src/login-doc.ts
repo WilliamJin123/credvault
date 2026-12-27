@@ -221,6 +221,13 @@ export function goesBack(c: { was?: unknown; now?: unknown }, once: unknown): bo
 
 type Applied = { cred: Raw | null; clash?: undefined } | { cred?: undefined; clash: string[] };
 
+/** Is the login still the one that a removal or a new username was made on? */
+const isBase = (there: Raw, { base }: Part): boolean =>
+  base !== undefined && eq(normal(there) ?? there, normal(base) ?? base);
+/** A part that says itself how to sign in brings no old password along. */
+const setsSignIn = (part: Part): boolean =>
+  own(part.fields, "password") !== undefined || own(part.fields, "via") !== undefined;
+
 /** The part laid onto the login that is there; or the names of the fields it clashes on. */
 export function apply(there: Held | undefined, part: Part): Applied {
   const have = there ? normal(there.cred) : null;
@@ -228,15 +235,15 @@ export function apply(there: Held | undefined, part: Part): Applied {
   const renames = own(part.fields, "username") !== undefined;
   const sameAccount = (have?.username ?? null) === part.account;
   const already = have && changes.every(([f, c]) => eq(own(have, f), c.now));
-  if (part.remove ? !there : already && (sameAccount || renames))
-    return { cred: there?.cred ?? null };
+  // A removal takes every field, so not from a login that changed at all since.
+  if (part.remove)
+    return !there || isBase(there.cred, part) ? { cred: null } : { clash: ["removed login"] };
+  if (there && already && (sameAccount || renames)) return { cred: there.cred };
   if (there && !have) return { clash: ["unreadable login"] };
   if (!sameAccount) return { clash: ["username"] };
-  // Another username is another account, and a removal takes every field: neither goes onto a
-  // login that changed at all since. The fields of two accounts never mix.
-  if (have && (part.remove || renames) && !eq(have, part.base))
-    return { clash: [part.remove ? "removed login" : "username"] };
-  if (part.remove) return { cred: null };
+  // Another username is another account: not onto a login that changed at all since. The fields of
+  // two accounts never mix.
+  if (have && renames && !isBase(have, part)) return { clash: ["username"] };
   const out = changes.map(([f, c]) => [f, mergeField(f, own(have ?? {}, f), c)] as const);
   const clash = out.filter(([, v]) => v === CLASH).map(([f]) => f);
   if (clash.length) return { clash };
@@ -246,12 +253,12 @@ export function apply(there: Held | undefined, part: Part): Applied {
 
 /**
  * The login with this part over it, where the two clash and this machine's side counts: only the
- * fields the part changed. The whole `after` stands in when it removes or renames the login, or when
- * what is there is another account, nothing, or cannot be read.
+ * fields the part changed. The whole `after` stands in when it removes the login or makes it another
+ * account (username and password), or when what is there is another account, nothing, or cannot be read.
  */
 export function overlay(there: Raw | null, part: Part): Raw | null {
   const have = there && normal(there);
-  const whole = part.remove || own(part.fields, "username");
+  const whole = part.remove || (own(part.fields, "username") && setsSignIn(part));
   if (have && !whole && have.username === part.account) {
     const over = Object.entries(part.fields).map(([f, c]) => [
       f,
@@ -262,6 +269,17 @@ export function overlay(there: Raw | null, part: Part): Raw | null {
   }
   const unknown = Object.entries(there ?? {}).filter(([f]) => !KNOWN.has(f));
   return part.after && { ...Object.fromEntries(unknown), ...part.after };
+}
+
+/**
+ * May this part not win a clash, also when a person says so? It would drop a login that its maker
+ * never saw, or its whole `after` would make current a password that it only read.
+ */
+function outdated(there: Raw | null, part: Part): boolean {
+  if (part.remove) return there !== null && !isBase(there, part);
+  const have = there && normal(there);
+  if (setsSignIn(part) || (there && !have)) return false;
+  return (have?.username ?? null) !== part.account || !have;
 }
 
 /**
@@ -305,6 +323,8 @@ export interface Stuck {
   edit: Edit;
   /** What it clashes on; empty: it waits behind another edit of the same site. */
   fields: string[];
+  /** Not even `force` lands it, or the one it waits behind: only to be given up, and made again. */
+  outdated: boolean;
 }
 export interface Landing {
   /** The document with the edits in it; the same object when none changed it. */
@@ -330,7 +350,8 @@ export const editAt = (doc: LoginDoc, site: string): string | null =>
 
 /**
  * Every edit that can land, in order, each whole or not at all. One that clashes stays out, and so
- * do later edits of its sites; other sites go on. `force`: on these sites this machine's login wins.
+ * do later edits of its sites; other sites go on. `force`: on these sites this machine's login wins,
+ * unless the edit is `outdated`.
  */
 export function land(
   doc: LoginDoc,
@@ -340,7 +361,8 @@ export function land(
   const logins = new Map(Object.entries(doc.logins));
   const history = new Map(Object.entries(doc.history));
   const out: Landing = { doc, landed: [], stuck: [], movedOn: [], done: new Set() };
-  const blocked = new Set<string>();
+  /** Sites with an edit that is stuck, and whether that one is outdated. */
+  const blocked = new Map<string, boolean>();
 
   const keep = (e: Edit, site: string, cred: Raw | null) => {
     const had = history.get(site) ?? [];
@@ -398,9 +420,12 @@ export function land(
       lose(e);
       continue;
     }
-    if (behind || (clash.length && !parts.some(({ p }) => force(p.site)))) {
-      out.stuck.push({ edit: e, fields: behind ? [] : clash });
-      for (const { p } of parts) blocked.add(p.site);
+    const tooOld = parts.some(({ p, r }) =>
+      behind ? blocked.get(p.site) : r.clash && outdated(logins.get(p.site)?.cred ?? null, p),
+    );
+    if (behind || tooOld || (clash.length && !parts.some(({ p }) => force(p.site)))) {
+      out.stuck.push({ edit: e, fields: behind ? [] : clash, outdated: tooOld });
+      for (const { p } of parts) blocked.set(p.site, tooOld || blocked.get(p.site) === true);
       continue;
     }
     for (const { p, r } of parts) {
@@ -464,7 +489,13 @@ export function guard(
     .filter((e) => !e.withdrawn)
     .flatMap((e) => {
       const forced = e.sites.some((p) => force(p.site));
-      return e.sites.map((p) => ({ ...p, whole: forced || p.after === null }));
+      return e.sites.map((p) => {
+        const there = own(before.logins, p.site);
+        // The whole login stands in only when the edit says how to sign in: else its password is old.
+        const signIn = own(p.fields, "password") || own(p.fields, "via");
+        const whole = p.after === null || (forced && (signIn || (there && !normal(there.cred))));
+        return { ...p, whole };
+      });
     });
   const changed = new Set(live.map((p) => p.site));
   const removed = new Set(live.filter((p) => p.after === null).map((p) => p.site));
@@ -480,6 +511,10 @@ export function guard(
     const is = own(after.logins, site);
     if (!is && !removed.has(site)) refuse(`${site} is gone, and no edit removes it`);
     if (!changed.has(site) && !eq(was, is)) refuse(`${site} changed, and no edit names it`);
+    const first = live.find((p) => p.site === site);
+    const same = (a: Raw, b: Raw) => eq(normal(a) ?? a, normal(b) ?? b);
+    if (!is && first?.after === null && !(first.base && same(first.base, was.cred)))
+      refuse(`${site} changed since the login that is to be removed`);
   }
   for (const [site, is] of Object.entries(after.logins)) {
     if (!changed.has(site) && !own(before.logins, site)) refuse(`${site} came from no edit`);

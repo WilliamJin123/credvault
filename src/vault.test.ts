@@ -603,6 +603,93 @@ describe("an old login never comes back over a newer one", () => {
     }
   });
 
+  it("a new username alone: `share` sends no password along", async () => {
+    const w = await world();
+    const cred = await read(w.m1);
+    await w.m2.put("x", { ...(await read(w.m2)), password: "new" }); // m1 checked a moment ago
+    await w.m1.put("x", { ...cred, username: "u2" });
+    expect(w.m1.errors.map((e) => e.err)).toEqual([expect.any(LoginClash)]);
+    expect(await read(w.m1)).toMatchObject({ username: "u2", password: "new" });
+    expect(await w.m1.share({ sites: ["x"] })).toEqual(["x"]);
+    expect((await w.doc()).logins.x?.cred).toEqual(pw("new", { username: "u2" }));
+  });
+
+  it("`share` never removes a newer login: refused until `take` gives the rename up", async () => {
+    for (const site of ["x", "z"]) {
+      const w = await world();
+      const cred = await read(w.m1);
+      await newPassword(w, "new");
+      await w.m1.change([
+        { site: "z", cred },
+        { site: "x", cred: null },
+      ]);
+      w.m1.errors.length = 0;
+      expect(await w.m1.share({ sites: [site] })).toEqual([]);
+      expect(w.m1.errors.map((e) => e.err)).toMatchObject([{ outdated: true, sites: ["z", "x"] }]);
+      expect(w.m1.errors[0]?.err.message).toMatch(/take the other, then make the change .* again/);
+      expect(w.m1.status().waiting).toMatchObject([{ clash: true }]);
+      expect([await w.password(), await w.password("z")]).toEqual(["new", undefined]);
+      await w.m1.take({ sites: [site], overwrite: true });
+      expect(w.m1.status().waiting).toEqual([]);
+      await w.m1.change([
+        { site: "z", cred: await read(w.m1) },
+        { site: "x", cred: null },
+      ]);
+      expect([await w.password(), await w.password("z")]).toEqual([undefined, "new"]);
+    }
+  });
+
+  it("`share` of another field makes no old password current when the account changed or went", async () => {
+    for (const gone of [false, true]) {
+      const w = await world();
+      const cred = await read(w.m1);
+      if (gone) await w.m2.remove("x");
+      else await w.m2.put("x", { ...(await read(w.m2)), username: "u2", password: "new" });
+      w.later();
+      await w.m1.put("x", { ...cred, codesInbox: "in@x.io" });
+      expect(await w.m1.share({ sites: ["x"] })).toEqual([]);
+      expect(w.m1.errors.at(-1)?.err).toMatchObject({ outdated: true });
+      expect(await w.password()).toBe(gone ? undefined : "new");
+      await w.m1.take({ sites: ["x"], overwrite: true });
+      expect(w.m1.status().waiting).toEqual([]);
+    }
+  });
+
+  it("the login of before put again, over a newer one or one that is gone: `ReadFirst`", async () => {
+    const w = await world({});
+    const typed = pw("typed");
+    await w.m1.put("x", typed);
+    await w.m1.put("x", typed); // still so: nothing to say
+    await newPassword(w, "new");
+    await expect(w.m1.put("x", typed)).rejects.toThrow(ReadFirst);
+    expect(await w.password()).toBe("new");
+    await w.m2.change([
+      { site: "z", cred: await read(w.m2) },
+      { site: "x", cred: null },
+    ]);
+    w.later();
+    const madeAt = "2026-01-01T00:00:00.000Z";
+    for (const cred of [typed, { ...typed, madeAt }])
+      await expect(w.m1.put("x", cred)).rejects.toMatchObject({ name: "ReadFirst", gone: true });
+    expect([await w.password(), await w.password("z")]).toEqual([undefined, "new"]);
+    await w.m1.put("x", typed, { replace: true });
+    expect(await w.password()).toBe("typed");
+    // Removed here, it is not one that went.
+    await w.m1.remove("x");
+    await w.m1.put("x", typed);
+    expect(await w.password()).toBe("typed");
+  });
+
+  it("a login put on another site too, then read again: a removal is of what is there now", async () => {
+    const w = await world();
+    await w.m1.put("fork", await read(w.m1));
+    await newPassword(w, "new");
+    await w.m1.get("x");
+    expect(await w.m1.remove("x")).toBe(true);
+    expect(w.m1.errors).toEqual([]);
+    expect(await w.password()).toBeUndefined();
+  });
+
   it("a removal alone is of the login that is there now", async () => {
     const w = await world();
     await w.m1.get("x");
@@ -677,14 +764,17 @@ describe("an old login never comes back over a newer one", () => {
 
 describe("more saves of one login than its history keeps", () => {
   it("130 puts from one read, and one from a read 100 saves ago", async () => {
-    const { m1, m2, password, later } = await world();
-    const [cred, old] = [await read(m1), await read(m2)];
+    const { m1, m2, machine, password, later } = await world();
+    const m3 = machine("m3");
+    const [cred, old, held] = [await read(m1), await read(m2), await read(m3)];
     for (let i = 1; i <= 130; i++) await m1.put("x", { ...cred, tryingPassword: `t${i}` });
     later();
     await m2.get("x"); // the copy there is of now, the login in hand is not
     await m2.put("x", { ...old, password: "new" });
     expect(await password()).toBe("new");
-    expect([...m1.errors, ...m2.errors]).toEqual([]);
+    await m3.put("x", { ...held, codesInbox: "in@x.io" }); // and nothing read there since
+    expect([...m1.errors, ...m2.errors, ...m3.errors]).toEqual([]);
+    expect(await password()).toBe("new");
   });
 
   it("150 offline, then the answer to the save is lost: all landed", async () => {

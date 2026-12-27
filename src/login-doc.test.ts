@@ -216,6 +216,25 @@ describe("the guard", () => {
     expect(saved({ tryingPassword: "x" }, true)).toThrow(/tryingPassword/);
   });
 
+  it("refuses: a forced edit brings an old password along, or removes a login that changed", () => {
+    const there = start({ a: u({ password: "new" }) });
+    const refused = (p: Part, cred: Raw | null) => {
+      const by = edit([p]);
+      const doc = structuredClone(there);
+      if (cred) doc.logins.a = { cred, edit: by.id };
+      else delete doc.logins.a;
+      doc.history.a?.push({ v: 2, at: by.at, edit: by.id, cred });
+      const next = stamp(doc, there, { by: "m", now: 0, busyAbove: 9 }).doc;
+      return () => guard(there, next, [by], pack(next), () => true);
+    };
+    const name = part("a", { username: { was: "u", now: "v" } }, { base: u() });
+    expect(refused(name, u({ username: "v", password: "new" }))).not.toThrow();
+    expect(refused(name, u({ username: "v" }))).toThrow(/a: password changed/);
+    const gone = { remove: true as const, after: null };
+    expect(refused(part("a", {}, { ...gone, base: u({ password: "new" }) }), null)).not.toThrow();
+    expect(refused(part("a", {}, { ...gone, base: u() }), null)).toThrow(/a changed since/);
+  });
+
   it("refuses bytes that are another document", () => {
     const next = stamp(land(before, [e]).doc, before, { by: "m", now: 0, busyAbove: 100 }).doc;
     expect(() => guard(before, next, [e], pack(before))).toThrow(GuardRefused);
