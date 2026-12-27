@@ -1,0 +1,674 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inspect } from "node:util";
+import { gzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { aesGcmCipher } from "./cipher.js";
+import type { Credential, CredentialInput, CredentialStore } from "./credentials.js";
+import { type DocumentRefused, type LoginDoc, pack, unpack } from "./login-doc.js";
+import { type LocalLogins, type LoginFile, loginFile } from "./login-file.js";
+import { type LoginRemote, memoryLoginRemote } from "./login-remote.js";
+import { LoginClash, MovedOn, type VaultOptions, vaultCredentials } from "./vault.js";
+
+const pw = (password: string, more: Partial<CredentialInput> = {}): CredentialInput => ({
+  username: "u",
+  password,
+  ...more,
+});
+
+/** One S3 with a network that can break, a clock that only moves when all wait, and machines on them. */
+async function world(logins: Record<string, CredentialInput> = { x: pw("old") }) {
+  const s3 = memoryLoginRemote();
+  const w = {
+    s3,
+    /** `lost`: the write lands, its answer does not come. */
+    net: "ok" as "ok" | "down" | "hang" | "lost",
+    calls: 0,
+    now: Date.UTC(2026, 0, 1),
+    elapsed: 0,
+  };
+  const timers = new Set<{ at: number; fn: () => void }>();
+  const clock = {
+    now: () => w.now,
+    elapsed: () => w.elapsed,
+    after(ms: number, fn: () => void) {
+      const t = { at: w.elapsed + ms, fn };
+      timers.add(t);
+      return () => void timers.delete(t);
+    },
+  };
+  const pass = async <T>(signal: AbortSignal | undefined, fn: () => Promise<T>, write = false) => {
+    w.calls++;
+    if (w.net === "down") throw new Error("ECONNREFUSED");
+    if (w.net === "hang")
+      return new Promise<T>((_, no) => signal?.addEventListener("abort", () => no(signal.reason)));
+    const v = await fn();
+    if (write && w.net === "lost") throw new Error("socket hang up");
+    return v;
+  };
+  const remote: LoginRemote = {
+    read: (etag, s) => pass(s, () => s3.read(etag)),
+    write: (body, when, s) => pass(s, () => s3.write(body, when), true),
+    versions: (s) => pass(s, () => s3.versions()),
+    readVersion: (id, s) => pass(s, () => s3.readVersion(id)),
+  };
+  /** Waits for `p`; time goes to the next timer whenever nothing else can happen. */
+  const run = async <T>(p: Promise<T>): Promise<T> => {
+    let done = false;
+    const end = () => {
+      done = true;
+    };
+    p.then(end, end);
+    for (;;) {
+      await new Promise((r) => setImmediate(r));
+      if (done) return p;
+      const next = [...timers].sort((a, b) => a.at - b.at)[0];
+      if (!next) throw new Error("nothing left to wait for");
+      timers.delete(next);
+      w.elapsed = Math.max(w.elapsed, next.at);
+      next.fn();
+    }
+  };
+  const machine = (name: string, more: Partial<VaultOptions> = {}, file = memoryFile()) => {
+    const errors: { site: string; err: Error; during: string }[] = [];
+    const open = () =>
+      vaultCredentials({
+        file,
+        remote,
+        machine: name,
+        clock,
+        random: () => 0,
+        onSharedError: (site, err, during) => errors.push({ site, err: err as Error, during }),
+        ...more,
+      });
+    return { ...open(), file, errors, open };
+  };
+  const doc = async (): Promise<LoginDoc> => {
+    const got = await s3.read();
+    if (typeof got === "string") throw new Error(got);
+    return unpack(got.body);
+  };
+  const password = async (site = "x") => (await doc()).logins[site]?.cred.password;
+  /** Another tick of the shared read. */
+  const later = (ms = 2_001) => {
+    w.elapsed += ms;
+  };
+  const m1 = machine("m1");
+  await m1.init({ logins });
+  return Object.assign(w, { remote, machine, m1, m2: machine("m2"), run, doc, password, later });
+}
+
+/** The local file in memory; `full`: no write lands. */
+function memoryFile(): LoginFile & { now: LocalLogins; full: boolean } {
+  const f = {
+    now: { format: 1, etag: null, doc: null, log: [], localOnly: {} } as LocalLogins,
+    full: false,
+    load: () => f.now,
+    async change(next: (l: LocalLogins) => LocalLogins) {
+      const then = next(f.now);
+      if (then !== f.now && f.full) throw new Error("ENOSPC");
+      f.now = then;
+      return then;
+    },
+  };
+  return f;
+}
+const read = async (s: CredentialStore, site = "x") => (await s.get(site)) as Credential;
+
+describe("the four cases that were open on SSM", () => {
+  it("1. an undo is seen when a wrapper added a role to the login", async () => {
+    const { m1, m2, password, doc, later } = await world();
+    const before = await read(m1);
+    await m1.put("x", { ...before, password: "new" });
+    const other = await read(m2);
+    await m2.put("x", { ...other, roles: ["main"] });
+    // The wrapper gives every put the roles the account has by now.
+    later();
+    const { roles } = await read(m1);
+    await m1.put("x", { ...before, ...(roles ? { roles } : {}) });
+    expect(await password()).toBe("old");
+    expect((await doc()).logins.x?.cred.roles).toEqual(["main"]);
+    expect(m1.errors).toEqual([]);
+  });
+
+  it("1b. also when the first put gave the role", async () => {
+    const { m1, doc } = await world();
+    const before = await read(m1);
+    await m1.put("x", { ...before, password: "new", roles: ["main"] });
+    await m1.put("x", { ...before, roles: ["main"] });
+    expect((await doc()).logins.x?.cred).toEqual({
+      username: "u",
+      password: "old",
+      roles: ["main"],
+    });
+  });
+
+  it("2. an undo of a username change never mixes two accounts", async () => {
+    const { m1, m2, doc } = await world();
+    const before = await read(m1);
+    await m1.put("x", { ...before, username: "second", password: "2" });
+    await m2.put("x", { ...(await read(m2)), tryingPassword: "for-second" });
+    await m1.put("x", before);
+    expect((await doc()).logins.x?.cred).toEqual({
+      username: "second",
+      password: "2",
+      tryingPassword: "for-second",
+    });
+    expect(m1.errors.map((e) => e.err)).toEqual([expect.any(MovedOn)]);
+  });
+
+  it("3. a put that could not be kept throws, and repeated it lands", async () => {
+    const { m1, password } = await world();
+    const cred = await read(m1);
+    m1.file.full = true;
+    await expect(m1.put("x", { ...cred, password: "new" })).rejects.toThrow("ENOSPC");
+    expect(await password()).toBe("old");
+    m1.file.full = false;
+    await m1.put("x", { ...cred, password: "new" });
+    expect(await password()).toBe("new");
+    expect((await read(m1)).password).toBe("new");
+  });
+
+  it("4. two machines that make new recovery codes: no list holds both, a person picks", async () => {
+    const { m1, m2, doc } = await world({ x: pw("p", { recoveryCodes: ["1", "2"] }) });
+    const [a, b] = [await read(m1), await read(m2)];
+    await m1.put("x", { ...a, recoveryCodes: ["a1", "a2"] });
+    await m2.put("x", { ...b, recoveryCodes: ["b1", "b2"] });
+    expect((await doc()).logins.x?.cred.recoveryCodes).toEqual(["a1", "a2"]);
+    expect((await read(m2)).recoveryCodes).toEqual(["b1", "b2"]);
+    expect(m2.errors.at(-1)?.err).toBeInstanceOf(LoginClash);
+    expect(m2.status().waiting).toMatchObject([{ sites: ["x"], clash: true }]);
+  });
+
+  it("4b. used up here, made new there: the new set stays whole", async () => {
+    const { m1, m2, doc } = await world({ x: pw("p", { recoveryCodes: ["1", "2"] }) });
+    const [a, b] = [await read(m1), await read(m2)];
+    await m1.put("x", { ...a, recoveryCodes: ["a1", "a2"] });
+    await m2.put("x", { ...b, recoveryCodes: ["2"] });
+    expect((await doc()).logins.x?.cred.recoveryCodes).toEqual(["a1", "a2"]);
+    expect(m2.errors).toEqual([]);
+  });
+});
+
+describe("failures by hand", () => {
+  it("killed after the log write: the next save sends it", async () => {
+    const w = await world({ x: pw("old"), y: pw("y") });
+    w.net = "down";
+    await w.m1.put("x", { ...(await read(w.m1)), password: "new" });
+    w.net = "ok";
+    const next = w.m1.open(); // another process
+    await next.put("y", { ...(await read(next, "y")), password: "y2" });
+    expect(await w.password()).toBe("new");
+    expect(next.status().waiting).toEqual([]);
+  });
+
+  it("killed after the PUT, or its answer lost: the id in the history settles it", async () => {
+    const w = await world();
+    const cred = await read(w.m1);
+    w.net = "lost";
+    await w.m1.put("x", { ...cred, password: "new" });
+    expect(await w.password()).toBe("new");
+    expect(w.m1.status().waiting).toHaveLength(1); // unknown is not failed
+    w.net = "ok";
+    const other = await read(w.m2);
+    expect(other.password).toBe("new");
+    await w.m2.put("x", { ...other, password: "newer" });
+    expect(await w.run(w.m1.share())).toEqual(["x"]);
+    expect(w.m1.status().waiting).toEqual([]);
+    expect(await w.password()).toBe("newer");
+    expect((await w.doc()).history.x).toHaveLength(3);
+  });
+
+  it("the same put twice changes it once", async () => {
+    const { m1, doc } = await world();
+    const cred = await read(m1);
+    await m1.put("x", { ...cred, password: "new" });
+    await m1.put("x", { ...cred, password: "new" });
+    expect((await doc()).history.x).toHaveLength(2);
+  });
+
+  it("S3 down for an hour: reads here, writes wait", async () => {
+    const w = await world();
+    await w.m1.get("x");
+    w.net = "down";
+    w.later();
+    const cred = await read(w.m1);
+    await w.m1.put("x", { ...cred, password: "new" });
+    expect((await read(w.m1)).password).toBe("new");
+    expect(w.m1.status().waiting).toEqual([
+      { sites: ["x"], at: "2026-01-01T00:00:00.000Z", clash: false },
+    ]);
+    const asked = w.calls;
+    await Promise.all(Array.from({ length: 50 }, () => w.m1.get("x")));
+    expect(w.calls).toBe(asked); // 30 s of quiet
+    w.net = "ok";
+    expect(await w.m1.share()).toEqual(["x"]);
+    expect(await w.password()).toBe("new");
+  });
+
+  it("S3 never answers: a read waits 3 s once, a save 10 s at most", async () => {
+    const w = await world();
+    w.later();
+    w.net = "hang";
+    let t = w.elapsed;
+    const cred = await w.run(read(w.m1));
+    expect(w.elapsed - t).toBe(3_000);
+    t = w.elapsed;
+    await w.run(read(w.m1));
+    expect(w.elapsed - t).toBe(0);
+    await w.run(w.m1.put("x", { ...cred, password: "new" }));
+    expect(w.elapsed - t).toBeLessThanOrEqual(10_000);
+    expect(w.m1.errors.at(-1)?.err.message).toMatch(/no answer from S3/);
+    expect(w.m1.status().waiting).toHaveLength(1);
+  });
+
+  it("two machines, one login, different fields: both land", async () => {
+    const { m1, m2, doc } = await world();
+    const [a, b] = [await read(m1), await read(m2)];
+    await m1.put("x", { ...a, password: "new" });
+    await m2.put("x", { ...b, codesInbox: "in@x.io" });
+    expect((await doc()).logins.x?.cred).toMatchObject({ password: "new", codesInbox: "in@x.io" });
+  });
+
+  it("two machines, one field: a clash, then `share` or `take`", async () => {
+    for (const pick of ["share", "take"] as const) {
+      const { m1, m2, password, doc } = await world({ x: pw("old"), y: pw("y") });
+      const [a, b] = [await read(m1), await read(m2)];
+      await m1.put("x", { ...a, password: "one" });
+      await m2.put("x", { ...b, password: "two" });
+      expect(await password()).toBe("one");
+      expect((await read(m2)).password).toBe("two");
+      expect(await m2.share()).toEqual([]); // sharing all does not pick for a person
+      expect(await m2.take()).toEqual({ written: ["y"], kept: ["x"] });
+      await m2.put("y", { ...(await read(m2, "y")), password: "y2" }); // other sites go on
+      expect(await password("y")).toBe("y2");
+      if (pick === "share") expect(await m2.share({ sites: ["x"] })).toEqual(["x"]);
+      else
+        expect(await m2.take({ sites: ["x"], overwrite: true })).toEqual({
+          written: ["x"],
+          kept: [],
+        });
+      const [won, lost] = pick === "share" ? ["two", "one"] : ["one", "two"];
+      expect(await password()).toBe(won);
+      expect((await read(m2)).password).toBe(won);
+      expect((await doc()).history.x?.map((h) => h.cred?.password)).toContain(lost);
+      expect(m2.status().waiting).toEqual([]);
+    }
+  });
+
+  it("a Mac wakes after a week: its old password never lands over a newer one", async () => {
+    const w = await world();
+    const cred = await read(w.m1);
+    w.net = "down";
+    await w.m1.put("x", { ...cred, password: "a week old" });
+    w.net = "ok";
+    for (const p of ["2", "3"]) await w.m2.put("x", { ...(await read(w.m2)), password: p });
+    await w.m1.open().share();
+    expect(await w.password()).toBe("3");
+    expect(w.m1.status().waiting).toMatchObject([{ clash: true }]);
+  });
+
+  it("a clock that jumps changes no login", async () => {
+    const w = await world();
+    w.now -= 400 * 86_400_000;
+    await w.m1.put("x", { ...(await read(w.m1)), password: "new" });
+    w.now += 900 * 86_400_000;
+    await w.m2.put("x", { ...(await read(w.m2)), password: "newer" });
+    expect((await w.doc()).history.x?.map((h) => h.cred?.password)).toEqual([
+      "old",
+      "new",
+      "newer",
+    ]);
+  });
+
+  it("the object is deleted: refused, reads go on, a rollback brings it back", async () => {
+    const w = await world();
+    await w.m1.put("x", { ...(await read(w.m1)), password: "new" });
+    w.s3.drop();
+    w.later();
+    expect((await read(w.m1)).password).toBe("new");
+    expect(w.m1.errors.at(-1)?.err).toMatchObject({ reason: "missing" });
+    await w.m1.put("x", { ...(await read(w.m1)), password: "newer" });
+    expect(await w.s3.read()).toBe("missing"); // never made again by a put
+    const [last] = await w.m1.fileVersions();
+    expect(await w.m1.rollback(last?.id ?? "")).toEqual({ changes: [], written: false });
+    expect((await w.m1.rollback(last?.id ?? "", { yes: true })).written).toBe(true);
+    expect((await w.doc()).version).toBe(3);
+    await w.m1.share();
+    expect(await w.password()).toBe("newer");
+  });
+
+  it.each([
+    [
+      "cannot be read",
+      (w: { s3: LoginRemote }, etag: string) => w.s3.write(gzipSync("{"), { ifMatch: etag }),
+      "unreadable",
+    ],
+    [
+      "is older",
+      async (w: { s3: LoginRemote }, etag: string) => {
+        const first = (await w.s3.versions()).at(-1);
+        return w.s3.write(await w.s3.readVersion(first?.id ?? ""), { ifMatch: etag });
+      },
+      "older",
+    ],
+  ])("the object %s: refused, never written over by a put", async (_n, damage, reason) => {
+    const w = await world();
+    await w.m1.put("x", { ...(await read(w.m1)), password: "new" });
+    const got = await w.s3.read();
+    if (typeof got === "string") throw new Error();
+    const bad = await damage(w, got.etag);
+    w.later();
+    const cred = await read(w.m1);
+    expect(cred.password).toBe("new");
+    await w.m1.put("x", { ...cred, password: "newer" });
+    expect(await w.s3.read(bad)).toBe("same");
+    expect(w.m1.errors.map((e) => (e.err as DocumentRefused).reason)).toEqual([reason, reason]);
+    const good = (await w.s3.versions())[1];
+    await w.m1.rollback(good?.id ?? "", { yes: true });
+    await w.m1.share();
+    expect((await w.doc()).version).toBeGreaterThan(2);
+    expect(await w.password()).toBe("newer");
+  });
+
+  it("a newer format: read, never written", async () => {
+    const w = await world();
+    const doc = { ...(await w.doc()), format: 2, version: 9, extra: 1 };
+    const got = await w.s3.read();
+    if (typeof got === "string") throw new Error();
+    const etag = await w.s3.write(pack(doc), { ifMatch: got.etag });
+    w.later();
+    const cred = await read(w.m1);
+    expect(w.m1.status().version).toBe(9);
+    await w.m1.put("x", { ...cred, password: "new" });
+    expect(await w.s3.read(etag)).toBe("same");
+    expect(w.m1.errors.at(-1)?.err).toMatchObject({ reason: "newer" });
+    expect(w.m1.status().waiting).toHaveLength(1);
+  });
+
+  it("the local file is damaged: reported, never written over, and no value in the message", async () => {
+    const w = await world();
+    const path = join(mkdtempSync(join(tmpdir(), "cv-vault-")), "v.json");
+    const cipher = aesGcmCipher(Buffer.alloc(32, 7));
+    const m = w.machine("m3", { cipher }, loginFile(path, cipher) as never);
+    await m.get("x");
+    expect(readFileSync(path, "utf8")).not.toContain("old");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    writeFileSync(path, "hunter2");
+    await expect(m.open().get("x")).rejects.toThrow(/cannot be read/);
+    const err = await m
+      .open()
+      .put("x", pw("new"))
+      .catch((e) => e);
+    expect(inspect(err)).not.toContain("hunter2");
+    expect(readFileSync(path, "utf8")).toBe("hunter2");
+  });
+});
+
+describe("a change of several logins", () => {
+  it("a rename lands whole, or waits whole", async () => {
+    const { m1, m2, doc } = await world({ x: pw("old", { roles: ["main"] }), y: pw("y") });
+    const cred = await read(m1);
+    await m1.change([
+      { site: "z", cred },
+      { site: "x", cred: null },
+    ]);
+    let now = await doc();
+    expect(Object.keys(now.logins)).toEqual(["y", "z"]);
+    expect(now.version).toBe(2);
+    const [y, z] = [await read(m2, "y"), await read(m2, "z")];
+    await m1.put("y", { ...(await read(m1, "y")), password: "y2" });
+    await m2.change([
+      { site: "z", cred: { ...z, password: "z2" } },
+      { site: "y", cred: { ...y, password: "y3" } },
+    ]);
+    now = await doc();
+    expect([now.logins.y?.cred.password, now.logins.z?.cred.password]).toEqual(["y2", "old"]);
+    expect(m2.status().waiting).toMatchObject([{ sites: ["z", "y"], clash: true }]);
+    await m2.share({ sites: ["y"] });
+    now = await doc();
+    expect([now.logins.y?.cred.password, now.logins.z?.cred.password]).toEqual(["y3", "z2"]);
+  });
+
+  it("undo puts all of them back, or none when one moved on", async () => {
+    const { m1, m2, doc } = await world({ x: pw("x1"), y: pw("y1") });
+    const change = async () =>
+      m1.change([
+        { site: "x", cred: { ...(await read(m1, "x")), password: "x2" } },
+        { site: "y", cred: null },
+        { site: "z", cred: pw("z") },
+      ]);
+    const first = await change();
+    expect(first.before).toMatchObject({ x: { password: "x1" }, y: { password: "y1" }, z: null });
+    await m1.undo(first);
+    const back = await doc();
+    expect(Object.fromEntries(Object.entries(back.logins).map(([s, h]) => [s, h.cred]))).toEqual({
+      x: pw("x1"),
+      y: pw("y1"),
+    });
+    const second = await change();
+    await m2.put("x", { ...(await read(m2)), password: "x3" });
+    await expect(m1.undo(second)).rejects.toThrow(MovedOn);
+    expect(Object.keys((await doc()).logins).sort()).toEqual(["x", "z"]);
+    expect(m1.status().waiting).toEqual([]);
+  });
+
+  it("undo of an edit that waits or clashes takes it out", async () => {
+    const w = await world();
+    const cred = await read(w.m1);
+    await w.m2.put("x", { ...(await read(w.m2)), password: "theirs" });
+    await w.m1.put("x", { ...cred, password: "mine" });
+    expect(w.m1.status().waiting).toMatchObject([{ clash: true }]);
+    await w.m1.put("x", cred);
+    expect(w.m1.status().waiting).toEqual([]);
+    expect((await read(w.m1)).password).toBe("theirs");
+    expect((await w.doc()).history.x?.map((h) => h.cred?.password)).toEqual([
+      "old",
+      "theirs",
+      "mine",
+      "theirs",
+    ]);
+  });
+});
+
+describe("what a put changes", () => {
+  it("only what its caller changed, whatever landed since the read", async () => {
+    const { m1, m2, doc } = await world();
+    const stale = await read(m1);
+    await m2.put("x", { ...(await read(m2)), password: "new" });
+    await m1.put("x", { ...stale, codesInbox: "in@x.io" });
+    expect((await doc()).logins.x?.cred).toMatchObject({ password: "new", codesInbox: "in@x.io" });
+  });
+
+  it("several puts from one read raise no clash, and a repeat brings nothing back", async () => {
+    const { m1, doc } = await world({ x: pw("1", { recoveryCodes: ["a", "b"] }) });
+    const cred = await read(m1);
+    await m1.put("x", { ...cred, password: "2" });
+    await m1.put("x", { ...cred, password: "3" });
+    await m1.put("x", { ...cred, roles: ["main"] });
+    await m1.put("x", { ...cred, roles: ["alt"] });
+    await m1.put("x", { ...cred, roles: ["alt"] });
+    await m1.put("x", { ...cred, recoveryCodes: ["c", "d"] });
+    await m1.put("x", { ...cred, recoveryCodes: ["b"] }); // the old `a` was used: no code of the new set
+    expect((await doc()).logins.x?.cred).toEqual(
+      pw("3", { roles: ["main", "alt"], recoveryCodes: ["c", "d"] }),
+    );
+    expect(m1.errors).toEqual([]);
+  });
+
+  it("typed in, or read from another site: the whole login", async () => {
+    const { m1, doc } = await world({
+      x: pw("x", { roles: ["main"] }),
+      y: pw("y", { url: "https://y.io" }),
+    });
+    await m1.put("y", { ...(await read(m1)), roles: [] });
+    expect((await doc()).logins.y?.cred).toEqual(pw("x"));
+    await m1.put("x", pw("typed"));
+    expect((await doc()).logins.x?.cred).toEqual(pw("typed"));
+  });
+
+  it("fields a newer version added stay, also when an older one writes", async () => {
+    const w = await world();
+    const doc = await w.doc();
+    const got = await w.s3.read();
+    if (typeof got === "string") throw new Error();
+    const cred = { ...pw("old"), laterField: [1] };
+    const next = { ...doc, version: 2, laterKey: "k", logins: { x: { cred, edit: "z", more: 1 } } };
+    await w.s3.write(pack(next as never), { ifMatch: got.etag });
+    w.later();
+    await w.m1.put("x", { ...(await read(w.m1)), password: "new" });
+    await w.m1.put("x", pw("typed"));
+    expect(await w.doc()).toMatchObject({
+      laterKey: "k",
+      logins: { x: { cred: { password: "typed", laterField: [1] }, more: 1 } },
+    });
+  });
+
+  it("a login prints no more than its fields", async () => {
+    const { m1 } = await world();
+    const cred = await read(m1);
+    await m1.put("x", { ...cred, password: "new" });
+    expect(JSON.parse(JSON.stringify(cred))).toEqual(
+      pw("old", { recoveryCodes: [], passkeys: [] }),
+    );
+    expect(inspect(cred, { depth: 9 })).not.toContain("new");
+  });
+});
+
+describe("history, canaries, the alert", () => {
+  it("restores a kept state, a removed login too", async () => {
+    const { m1, password } = await world();
+    await m1.put("x", { ...(await read(m1)), password: "new" });
+    expect(await m1.remove("x")).toBe(true);
+    expect(await m1.remove("x")).toBe(false);
+    expect(await m1.get("x")).toBeNull();
+    expect(await m1.versions("x")).toMatchObject([
+      { version: 1, changed: ["username", "password"] },
+      { version: 2, changed: ["password"] },
+      { version: 3, removed: true },
+    ]);
+    await m1.restore("x", 1);
+    expect(await password()).toBe("old");
+    expect((await m1.version("x", 2))?.password).toBe("new");
+    await expect(m1.restore("x", 77)).rejects.toThrow("no version 77");
+  });
+
+  it("rolls the whole file back as a new save", async () => {
+    const { m1, doc } = await world({ x: pw("old"), y: pw("y") });
+    const [first] = await m1.fileVersions();
+    await m1.put("x", { ...(await read(m1)), password: "new" });
+    await m1.remove("y");
+    await m1.put("z", pw("z"));
+    const plan = {
+      changes: [
+        { site: "x", fields: ["password"] },
+        { site: "z", fields: ["removed"] },
+        { site: "y", fields: ["username", "password"] },
+      ],
+    };
+    expect(await m1.rollback(first?.id ?? "")).toEqual({ ...plan, written: false });
+    expect((await doc()).version).toBe(4);
+    expect(await m1.rollback(first?.id ?? "", { yes: true })).toEqual({ ...plan, written: true });
+    const now = await doc();
+    expect(now.version).toBe(5);
+    expect(now.logins.x?.cred.password).toBe("old");
+    expect(Object.keys(now.logins).sort()).toEqual(["x", "y"]);
+    expect(now.history.x?.map((h) => h.cred?.password)).toEqual(["old", "new", "old"]);
+  });
+
+  it("a canary never leaves this machine", async () => {
+    const { m1, m2, doc } = await world();
+    const cred = { username: "bait", password: "tripwire", canary: true };
+    await m1.put("admin", cred);
+    await expect(m1.change([{ site: "admin", cred }])).rejects.toThrow(/canary/);
+    await m1.share({ sites: ["admin"] });
+    expect(await m1.take({ sites: ["admin"], overwrite: true })).toEqual({
+      written: [],
+      kept: ["admin"],
+    });
+    expect(await m1.get("admin")).toMatchObject(cred);
+    expect((await m1.list()).sort()).toEqual(["admin", "x"]);
+    expect(await m2.list()).toEqual(["x"]);
+    expect(JSON.stringify(await doc())).not.toContain("tripwire");
+    expect(await m1.remove("admin")).toBe(true);
+    expect(await m1.list()).toEqual(["x"]);
+  });
+
+  it("over the limit it calls once an hour, on all machines together", async () => {
+    const w = await world();
+    const calls: number[] = [];
+    const o = { busyAbove: 3, onBusy: (n: number) => void calls.push(n) };
+    const ms = [w.machine("a", o), w.machine("b", o)] as const;
+    const save = async (i: number) => {
+      const m = ms[i % 2] as (typeof ms)[0];
+      w.later();
+      await m.put("x", { ...(await read(m)), password: `p${i}` });
+    };
+    for (let i = 0; i < 8; i++) await save(i);
+    expect(calls).toEqual([4]);
+    w.now += 3_600_001;
+    for (let i = 10; i < 14; i++) await save(i);
+    expect(calls).toEqual([4, 4]);
+  });
+
+  it("reads of a moment share one check", async () => {
+    const w = await world();
+    w.later();
+    const asked = w.calls;
+    await Promise.all(["x", "x", "y"].map((s) => w.m1.get(s)));
+    expect(w.calls).toBe(asked + 1);
+    w.later();
+    await w.m1.get("x");
+    expect(w.calls).toBe(asked + 2);
+  });
+
+  it("init never replaces a file", async () => {
+    const w = await world();
+    await expect(w.m2.init({ logins: {} })).rejects.toThrow(/already/);
+    const e = await world({});
+    e.s3.drop();
+    e.net = "lost";
+    const m = e.machine("n");
+    e.net = "lost";
+    await expect(m.init({ logins: { x: pw("1") } })).resolves.toBeUndefined();
+  });
+});
+
+describe("processes that share one local file", () => {
+  it("5 of them write at once: every edit is kept, then S3 has each once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cv-vault-"));
+    const file = join(dir, "v.json");
+    const at = (f: string) => JSON.stringify(new URL(f, import.meta.url).pathname);
+    const script = `import { vaultCredentials } from ${at("./vault.ts")};
+const down = async () => { throw new Error("down"); };
+const me = process.argv.at(-1);
+const v = vaultCredentials({ file: ${JSON.stringify(file)}, onSharedError() {},
+  remote: { read: down, write: down, versions: down, readVersion: down } });
+for (let i = 0; i < 12; i++) {
+  await v.put(\`own\${me}-\${i}\`, { username: "u", password: "p".repeat(300) });
+  const both = (await v.get("both")) ?? { username: "u", password: "p" };
+  await v.put("both", { ...both, details: { ...both.details, [\`d\${me}x\${i}\`]: "1" } });
+}`;
+    const run = (n: number) =>
+      new Promise<void>((ok, bad) => {
+        const args = ["--import", "tsx", "--input-type=module", "-e", script, String(n)];
+        const c = spawn(process.execPath, args, { stdio: "inherit" });
+        c.on("exit", (code) => (code === 0 ? ok() : bad(new Error(`writer ${n} exit ${code}`))));
+      });
+    const remote = memoryLoginRemote();
+    const v = vaultCredentials({ file, remote, onSharedError: (_s, err) => errors.push(err) });
+    const errors: unknown[] = [];
+    await v.init({ logins: { both: pw("p") } });
+    await Promise.all([1, 2, 3, 4, 5].map(run));
+    expect(v.status().waiting).toHaveLength(120);
+    expect(await v.share()).toHaveLength(61);
+    expect(errors).toEqual([]);
+    const got = await remote.read();
+    const doc = typeof got === "string" ? null : unpack(got.body);
+    expect(Object.keys(doc?.logins.both?.cred.details ?? {})).toHaveLength(60);
+    expect(doc?.history.both).toHaveLength(61);
+    expect(Object.keys(doc?.logins ?? {})).toHaveLength(61);
+  }, 60_000);
+});

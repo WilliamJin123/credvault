@@ -26,7 +26,6 @@ export {
 export {
   CREDENTIAL_ENV_FIELDS,
   type Credential,
-  type CredentialEnvStore,
   type CredentialInput,
   type CredentialStore,
   credentialEnv,
@@ -39,9 +38,6 @@ export {
   type LocalCredentialStore,
   layeredCredentials,
   memoryCredentials,
-  type PushOptions,
-  pullCredentials,
-  pushCredentials,
   RESERVED_DETAILS,
   ROLE_NAME,
 } from "./credentials.js";
@@ -93,11 +89,8 @@ export {
   writeRoleFiles,
 } from "./gate/run.js";
 export {
-  type CredentialHistory,
   type CredentialVersion,
   changedFields,
-  memoryCredentialHistory,
-  ssmCredentialHistory,
 } from "./history.js";
 export {
   type ApiKey,
@@ -131,6 +124,22 @@ export {
   vendorBase,
 } from "./keys.js";
 export {
+  DocumentRefused,
+  type FirstLogins,
+  GuardRefused,
+  type LoginDoc,
+} from "./login-doc.js";
+export { type LocalLogins, type LoginFile, loginFile } from "./login-file.js";
+export {
+  type FileVersion,
+  type LoginRemote,
+  Missing,
+  Moved,
+  memoryLoginRemote,
+  type S3LoginOptions,
+  s3LoginRemote,
+} from "./login-remote.js";
+export {
   type AwsCredentials,
   checkOwner,
   OWNER_NAME,
@@ -147,19 +156,6 @@ export {
   type TrackingSecrets,
   trackingSecrets,
 } from "./secrets.js";
-export {
-  memoryWaiting,
-  type SeenVersions,
-  type SharedCredentialStore,
-  SharedMoved,
-  type SyncedCredentialStore,
-  type SyncOptions,
-  syncedCredentials,
-  versionsFile,
-  type WaitingWrite,
-  type WaitingWrites,
-  waitingFile,
-} from "./synced.js";
 export { tailJson, tailLines } from "./tail.js";
 export {
   base32Decode,
@@ -171,3 +167,13 @@ export {
   totp,
   totpRemainingMs,
 } from "./totp.js";
+export {
+  type Clock,
+  LoginClash,
+  MovedOn,
+  type Receipt,
+  type VaultCredentials,
+  type VaultOptions,
+  type VaultStatus,
+  vaultCredentials,
+} from "./vault.js";

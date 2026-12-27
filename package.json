@@ -1,9 +1,9 @@
 {
   "name": "credvault",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "license": "PolyForm-Strict-1.0.0",
   "packageManager": "pnpm@9.15.0",
-  "description": "Keep the credentials an automation signs in with: sealed at rest, shared through SSM, every use audited, expiries watched.",
+  "description": "Keep the credentials an automation signs in with: sealed at rest, shared through S3 and SSM, every use audited, expiries watched.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -34,6 +34,7 @@
     "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1136.0",
     "@aws-sdk/client-ssm": "3.1136.0",
     "@aws-sdk/client-sts": "3.1136.0",
     "proper-lockfile": "^4",

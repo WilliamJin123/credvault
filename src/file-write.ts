@@ -6,14 +6,18 @@ import {
   mkdirSync,
   openSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
 import lockfile from "proper-lockfile";
 
-/** Write via a tmp file only this call owns, then rename: a shared `.tmp` let two writers mix bytes (12-07 vault). */
-export function writeAtomic(file: string, text: string, mode = 0o600): void {
+/**
+ * Write via a tmp file only this call owns, then rename: a shared `.tmp` let two writers mix bytes (12-07 vault).
+ * `still` is asked last, right before the rename: false writes nothing. Answers whether it was written.
+ */
+export function writeAtomic(file: string, text: string, mode = 0o600, still = () => true): boolean {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   const fd = openSync(tmp, "wx", mode);
@@ -23,7 +27,25 @@ export function writeAtomic(file: string, text: string, mode = 0o600): void {
   } finally {
     closeSync(fd);
   }
+  if (!still()) {
+    rmSync(tmp, { force: true });
+    return false;
+  }
   renameSync(tmp, file);
+  syncFolder(dirname(file));
+  return true;
+}
+
+/** The new name on disk too: a power cut after this keeps the write. Not every file system can; then as before. */
+function syncFolder(dir: string): void {
+  let fd: number | undefined;
+  try {
+    fd = openSync(dir, "r");
+    fsyncSync(fd);
+  } catch {
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 /** Another process held the lock for all of the wait; `fn` did not run. */

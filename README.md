@@ -1,6 +1,6 @@
 # credvault
 
-Keep the credentials an automation signs in with. Sealed at rest, shared through AWS SSM, every use audited, expiries watched.
+Keep the credentials an automation signs in with. Sealed at rest, shared through one S3 file (logins) and AWS SSM (API keys, env values), every use audited, expiries watched.
 
 No browser, no UI. The tool that signs in (a browser agent, a worker) reads from it. The tool that mints tokens writes to it.
 
@@ -16,12 +16,13 @@ Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice 
 | --- | --- |
 | `fileCredentials(path, cipher)` | Logins by site name (`github`, `google@ops`). A 0600 JSON file, sealed with AES-256-GCM. |
 | `roles` on a credential | What the account is for on its site (`main`, `alt`), `ROLE_NAME` words. Travels with the login like any field; which role names which account is the app's rule. |
-| `details` on a credential | Fixed facts a site asks for besides the login (`memberNumber`, `deliveryPostal`, `warehouse`), by camelCase name (`DETAIL_NAME`). Sealed, pushed, kept in history and pulled like any field. A login field's name (`RESERVED_DETAILS`) is refused. |
+| `details` on a credential | Fixed facts a site asks for besides the login (`memberNumber`, `deliveryPostal`, `warehouse`), by camelCase name (`DETAIL_NAME`). Sealed, shared and kept in history like any field. A login field's name (`RESERVED_DETAILS`) is refused. |
 | `keychainKey({ service })` | The seal key, kept in the macOS Keychain. Made on first use. |
 | `envCredentials(env, { prefix })` | The same logins read from env, for containers. Read-only. |
-| `pushCredentials` / `pullCredentials` | Move logins between a laptop and the shared store: every field, passkeys and recovery codes as JSON. Canaries stay put. On a machine that uses `syncedCredentials`, use its `share` and `take`: they know what waits. |
-| `syncedCredentials` | The shared store is the truth, the local file the offline copy. A read checks the versions of that site's rows (by name, no value read) and reads the values only when they moved; pass `versions: versionsFile(path)` so other processes on the machine trust the copy too. A read of a slow or dead store answers the local copy after 3 s. Pass `waiting: waitingFile(path)` too: every write is marked there (its fields, and the shared version it went onto) until the shared store was read back and holds it; no read replaces a marked login, and the next write that gets through sends it. A put is only the fields you changed in the login you read (`{ ...login, password }`): an old copy cannot bring its old password back, and two machines that change different fields, or different items of one list, both land. Putting the login back as you read it undoes your own put, no more. Pass `put` the object you read or a spread of it: a parsed or cloned copy is taken whole. When another machine changed the same field, nothing is sent and `SharedMoved` is reported; `share({ sites })` makes this machine's copy win, `take({ sites, overwrite: true })` the shared one, and the history keeps the other. `share()` sends all that waits. Read a login before you change it: a put of a site never read here counts as a change of every field. Give the SSM client a request timeout (the SDK has none): a dead network otherwise holds a put. Give `waitingFile` its own path, not the one of an `unsharedFile`. |
-| `ssmCredentialHistory(ssm, "/app/config/history")` | Every state a credential has had, one SSM parameter per site, a version per change (SSM keeps 100). Pass it as `history` to a push or `syncedCredentials`: a push keeps what the store held, then what it writes. It never deletes. `versions` names the fields that changed, never values. |
+| `vaultCredentials({ file, cipher, remote })` | Every login in one file in S3, with a sealed copy and a write-ahead log here. A put is safe on this disk before it returns, then a conditional PUT lands it (`If-Match`); S3 down or slow: reads answer from the copy after 3 s, writes wait. A put is only the fields you changed in the login you read (`{ ...login, password }`), so an old copy brings no old password back. `change(edits)` lands several logins whole or not at all. The same field changed on two machines is a `LoginClash`: both stay until `share({ sites })` (this machine's wins) or `take({ sites, overwrite: true })` (the other's); the history keeps the one that lost. Steps: `how-it-works/optimistic-concurrency-control.md`. |
+| … undo, history, rollback | Putting a login back as you read it undoes your own put; `undo(receipt)` undoes a `change`. Both refuse (`MovedOn`) when what they would take back changed again. `versions(site)`, `restore(site, v)`: 100 states a login, field names only. `fileVersions()`, `rollback(id, { yes })`: the whole file from an old S3 version, as a new save. |
+| … `status()`, `onSharedError`, `onBusy` | What waits for S3 (names, time, clash or not). Every failed check or save, clash and late undo. More than `busyAbove` (100) saves in an hour. No value in any of them. |
+| `s3LoginRemote({ client, bucket, key })` | The file in S3. `client` can be a function, called at the first request. The bucket needs versioning, and `s3:ListBucket` (without it a missing file reads as 403). `memoryLoginRemote()` is the same for tests. Only `init(logins)` creates the file. |
 | `ssmEnvStore(ssm, "/app/config")` | Named values (API keys, tokens), one SSM SecureString each. Each value is decrypted once per version per process (every read is a KMS request, billed past 20k a month). |
 | `envFileStore("~/.myapp/.env")` | The same, in a local 0600 `.env`. Expiry is a comment above the line. |
 | `syncedEnvStore(local, shared)` | A machine's `.env` in front of the shared store: every put lands in both (local first, so a mint is never lost; a refused shared write still throws), reads prefer the local copy. A token minted on a laptop is on every machine. A refused shared write is remembered (`unshared`, `unsharedFile(path)`: names only), and the next put or `share()` sends it. |
@@ -48,9 +49,25 @@ Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice 
 
 ```ts
 import { SSMClient } from "@aws-sdk/client-ssm";
-import { aesGcmCipher, expiring, fileCredentials, keychainKey, ssmEnvStore, totp } from "credvault";
+import {
+  aesGcmCipher,
+  expiring,
+  keychainKey,
+  s3LoginRemote,
+  ssmEnvStore,
+  totp,
+  vaultCredentials,
+} from "credvault";
 
-const logins = fileCredentials("~/.myapp/credentials.json", aesGcmCipher(keychainKey({ service: "myapp" })));
+const logins = vaultCredentials({
+  file: "~/.myapp/logins.vault.json",
+  cipher: aesGcmCipher(keychainKey({ service: "myapp" })),
+  remote: s3LoginRemote({
+    client: async () => new (await import("@aws-sdk/client-s3")).S3Client({}),
+    bucket: "myapp-logins",
+    key: "logins/v1.json.gz",
+  }),
+});
 const github = await logins.get("github");
 const code = github?.totpSecret ? totp(github.totpSecret) : null;
 
@@ -86,7 +103,7 @@ cannot read another owner.
 
 - Values never go into argv, logs or error messages. `list` returns names only.
 - A sealed file opened without its key fails loudly. It never fails as a parse error.
-- A wrong write is undone from history. A push that cannot keep the old state writes nothing.
-- Each app has its own Keychain item, SSM path and env prefix, so two apps never share a secret by accident. Each owner of an app has its own path and an AWS session that reaches only it.
+- A wrong write is undone from history: each save of a login adds its new state, in the same write. A save that would harm a login it does not name is refused (`GuardRefused`).
+- Each app has its own Keychain item, bucket, SSM path and env prefix, so two apps never share a secret by accident. Each owner of an app has its own path and an AWS session that reaches only it.
 
 PolyForm Strict 1.0.0: noncommercial use only; no changes, no redistribution. A commercial license: wrenautomation.com. See LICENSE.md and CONTRIBUTING.md.

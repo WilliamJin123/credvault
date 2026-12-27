@@ -76,6 +76,8 @@ One sealed file: `{ format, etag, doc, log, localOnly }`, written by temp file a
 - `log`: changes not known to be in S3, in order. This is the write-ahead log. The login and the fact that it waits are one write, which closes case 3.
 - `localOnly`: canaries. They never travel.
 
+A process that slept can lose the lock: the rename asks once more whether it still holds it, and starts over if not. The folder is synced after the rename, so a power cut keeps the write.
+
 Its path is new (`<credentialsFile minus .json>.vault.json`), so a process on the old code cannot rewrite it and drop the log.
 
 ### A change
@@ -87,10 +89,14 @@ interface Edit {
   sites: {
     site: string;
     account: string | null;                 // the username it was made on; null: there was no login
+    on: string | null;                      // the edit that had last touched that login
     fields: Record<string, { was?: unknown; now?: unknown }>; // only what the caller changed
     remove?: true;
+    base?: object;                          // the whole login it was made on, for a removal or another username
     after: object | null;                   // the whole login as its caller sees it
   }[];
+  undo?: string;                            // the edit this one takes back
+  withdrawn?: true;                         // given up (`take`, or undone while it clashed)
 }
 ```
 
@@ -98,7 +104,12 @@ One edit can name several sites (a role move, a rename). All of it lands or none
 
 **Merge** of an edit onto a document, per field: the value there is `was`, set it. The value there is already `now`, nothing to do. Else it is a clash. Also a clash: the username there is not `account` (case 2); the login is gone, or exists where there was none. `passkeys`, `roles` and `details` merge item by item. `recoveryCodes` is one value: a new set replaces the old one, two new sets clash (case 4), and using up codes (a subset of `was`) merges as the removal of those codes.
 
-A clash keeps the edit in the log and is reported. Later edits of the same sites wait behind it; other sites go on. The reader on that machine sees `after`. A person picks: `share({sites})` lays this machine's login over the other, `take({sites, overwrite})` drops the edit. What loses goes to the history first.
+Two clashes the first draft missed (found while building, 12-26):
+
+- **Removal, another username.** They touch every field, so they land only on exactly the login they were made on (`base`). Else a removal deletes a password somebody just saved, and a rename puts one account's new field on another.
+- **History full.** The history keeps 100 states a site, so an edit that waits long enough could land, lose its answer, and find its id gone. When the history is full and `on` is not in it either, nobody can tell: a clash.
+
+A clash keeps the edit in the log and is reported. Later edits of the same sites wait behind it; other sites go on. The reader on that machine sees `after`. A person picks: `share({sites})` lays this machine's login over the other, `take({sites, overwrite})` drops the edit. What loses goes to the history. An edit that is given up is marked `withdrawn` and still travels: its save adds two history entries (what it held, then the login that stands) and changes no login. Both calls act on the whole edit, also when only one of its sites is named.
 
 ### Save (a compare-and-swap loop)
 
@@ -123,9 +134,11 @@ Refuse, throw `GuardRefused`, keep the edit, when: a login not named by the edit
 
 ### Undo and rollback (Recovery)
 
-- `put` returns nothing (the interface stays). `change(edits)` answers a receipt: the edit id and each login before it. `undo(receipt)` puts those back only while each login's last edit is still that id, else `MovedOn`. A put of a login exactly as it was read, after a put from that same read, is `undo` of that put. The rule looks at the edit id, not the fields, so a role a wrapper added is undone too (case 1).
+- `put` returns nothing (the interface stays). `change(edits)` answers a receipt: the edit id and each login before it. `undo(receipt)` takes back the fields that edit changed, found by its id in the history, each only while it still holds what the edit gave it; else `MovedOn` and nothing changes. (The first draft wanted the login's last edit to be that id. Then another machine's new role would block the way back from a refused password.) An undo of an edit that waits is one more edit; of one that clashes, it withdraws it.
+- A put of a login exactly as it was read, after a put from that same read, is `undo` of that put. Fields that differ from the read but are so in the login here are a wrapper's, and do not count (case 1).
+- Several puts from one read: what they set counts as read. A field that is as it was read, in a put that changes something else, is only old: the newer value stays. A put that changes nothing else takes that field back.
 - `restore(site, v)`: a history entry as a normal edit.
-- `fileVersions()` and `rollback(versionId)`: an old object's logins as a new save, version + 1. History is kept and gets an entry per login that changed. Shows which logins change first; writes only with `yes`.
+- `fileVersions()` and `rollback(versionId)`: an old object's logins as a new save, version + 1. History is kept and gets an entry per login that changed. Shows which logins change first; writes only with `yes`. When the object is missing, unreadable or older, it is written over on the newest document known (the copy here, or the newest of the last 20 old versions that opens), so no save after the chosen version leaves the history.
 
 ### Alert
 
@@ -159,6 +172,7 @@ If step 3 cannot finish (a captcha, a person), both stay and the next real sign-
 | AWS session expired | As S3 down; the message names the login command |
 | Two machines, one login, different fields | Both land |
 | Two machines, one field | Second is a clash; both kept; a person picks |
+| Two machines give one role to two different logins | Both land: the merge looks at one login. autobrowse then refuses a put of either login until `creds role` picks one |
 | A Mac wakes after a week with waiting edits | Merged onto today's document, or a clash. Never an old password over a new one, because `was` does not match |
 | A clock jumps | Nothing: no rule uses a clock but the alert's hour |
 | The object is deleted | Refused, reported; `rollback` brings a version back |

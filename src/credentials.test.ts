@@ -9,11 +9,8 @@ import {
   fileCredentials,
   layeredCredentials,
   memoryCredentials,
-  pullCredentials,
-  pushCredentials,
 } from "./credentials.js";
-import { memoryEnvStore } from "./env-store.js";
-import { syncedCredentials, versionsFile } from "./synced.js";
+import { changedFields } from "./history.js";
 
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
@@ -42,6 +39,7 @@ describe("credentials", () => {
       username: "u",
       password: "p",
       previousPassword: "old",
+      tryingPassword: "next",
       totpSecret: RFC_SECRET,
       recoveryCodes: ["r1"],
       codesInbox: "c@x.co",
@@ -101,167 +99,13 @@ describe("credentials", () => {
     const env = Object.fromEntries(entries.map((e) => [e.name, e.value]));
     expect(await envCredentials(env).list()).toEqual([site]);
   });
-  it("push sends every field but a canary's; pull keeps what is here unless told, and never drops passkeys", async () => {
-    const key = (id: string) => ({
-      rpId: "a",
-      credentialId: id,
-      privateKey: "d",
-      signCount: 0,
-      isResidentCredential: true,
-    });
-    const local = memoryCredentials({
-      a: {
-        username: "a",
-        password: "1",
-        totpSecret: "JBSWY3DPEHPK3PXP",
-        recoveryCodes: ["r1", "r2"],
-        passkeys: [key("shared")],
-      },
-      "b@two": { username: "b", via: "google", roles: ["main"], details: { memberNumber: "42" } },
-      stripe: { username: "bait", password: "x", canary: true },
-    });
-    const kv = new Map<string, string>();
-    const store = {
-      all: async () => [...kv].map(([name, value]) => ({ name, value })),
-      put: async (name: string, value: string) => void kv.set(name, value),
-      list: async () => [...kv.keys()].map((name) => ({ name })),
-      remove: async (name: string) => kv.delete(name),
-    };
-    const pushed = await pushCredentials(local, store);
-    expect(pushed.map((p) => p.site)).toEqual(["a", "b@two"]);
-    expect([...kv.keys()]).toEqual([
-      "CRED_A_USERNAME",
-      "CRED_A_PASSWORD",
-      "CRED_A_TOTP_SECRET",
-      "CRED_A_RECOVERY_CODES",
-      "CRED_A_PASSKEYS",
-      "CRED_B__TWO_USERNAME",
-      "CRED_B__TWO_VIA",
-      "CRED_B__TWO_ROLES",
-      "CRED_B__TWO_DETAILS",
+  it("names what changed, never how", () => {
+    const a = { username: "u", password: "p", recoveryCodes: ["1"], passkeys: [] };
+    expect(changedFields(a, { ...a, tryingPassword: "t", recoveryCodes: [] })).toEqual([
+      "tryingPassword",
+      "recoveryCodes",
     ]);
-    const other = memoryCredentials({
-      a: { username: "old", password: "old", passkeys: [key("here")] },
-    });
-    const first = await pullCredentials(store, other);
-    expect(first).toEqual({ written: ["b@two"], kept: ["a"] });
-    expect((await other.get("b@two"))?.roles).toEqual(["main"]);
-    expect((await other.get("b@two"))?.details).toEqual({ memberNumber: "42" });
-    expect((await other.get("a"))?.password).toBe("old");
-    const second = await pullCredentials(store, other, ["a"], { overwrite: true });
-    expect(second).toEqual({ written: ["a"], kept: [] });
-    const a = await other.get("a");
-    expect(a?.password).toBe("1");
-    expect(a?.recoveryCodes).toEqual(["r1", "r2"]);
-    expect(a?.passkeys.map((p) => p.credentialId)).toEqual(["shared", "here"]);
-    await expect(pullCredentials(store, other, ["nope"])).rejects.toThrow(/push it first/);
-    // Codes used up here: the next push clears them there too.
-    await local.put("a", { ...(await local.get("a")), username: "a", recoveryCodes: [] });
-    await pushCredentials(local, store, ["a"]);
-    expect(kv.has("CRED_A_RECOVERY_CODES")).toBe(false);
-    expect(kv.has("CRED_A_PASSKEYS")).toBe(true);
-  });
-  it("remove forgets a site here, there, and in every layer; history is not touched", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "cv-rm-"));
-    const file = fileCredentials(join(dir, "c.json"));
-    const shared = memoryEnvStore();
-    const s = syncedCredentials(file, shared, { prefix: "APP_CRED_" });
-    await s.put("google@a@x.com", { username: "a@x.com", password: "p" });
-    await s.put("keep", { username: "k", password: "p" });
-    const both = layeredCredentials([s, envCredentials({})], s);
-    expect(await both.remove?.("google@a@x.com")).toBe(true);
-    expect(await both.list()).toEqual(["keep"]);
-    expect(Object.keys(shared.values).some((k) => k.includes("__A__X___COM"))).toBe(false);
-    expect(await both.get("google@a@x.com")).toBeNull();
-    expect(await both.remove?.("google@a@x.com")).toBe(false);
-  });
-  it("synced: writes land here then there; reads prefer there, refresh here, and fall back", async () => {
-    const shared = memoryEnvStore();
-    const local = memoryCredentials({ trap: { username: "bait", password: "x", canary: true } });
-    const errors: string[] = [];
-    const s = syncedCredentials(local, shared, {
-      prefix: "APP_CRED_",
-      onSharedError: (site, _e, during) => errors.push(`${site}:${during}`),
-    });
-    await s.put("x", { username: "u", password: "p", recoveryCodes: ["c"] });
-    expect(shared.values.APP_CRED_X_PASSWORD).toBe("p");
-    expect(shared.values.APP_CRED_X_RECOVERY_CODES).toBe('["c"]');
-    // Changed elsewhere: seen at once, and this copy follows.
-    expect((await s.get("x"))?.password).toBe("p");
-    await shared.put("APP_CRED_X_PASSWORD", "new", { replace: true });
-    expect((await s.get("x"))?.password).toBe("new");
-    expect((await local.get("x"))?.password).toBe("new");
-    // Made on another machine: listed and read here with no pull.
-    await shared.put("APP_CRED_Y_USERNAME", "y");
-    await shared.put("APP_CRED_Y_VIA", "google");
-    expect(await s.list()).toEqual(["trap", "x", "y"]);
-    expect((await s.get("y"))?.via).toBe("google");
-    // Canaries never travel, and are read only here.
-    expect(Object.keys(shared.values).some((k) => k.includes("TRAP"))).toBe(false);
-    expect((await s.get("trap"))?.canary).toBe(true);
-    // Shared store down: reads fall back, writes are reported, nothing is lost.
-    const down = {
-      ...shared,
-      listNames: () => new Promise<never>(() => {}),
-      put: async () => Promise.reject(new Error("offline")),
-    };
-    const off = syncedCredentials(local, down, {
-      prefix: "APP_CRED_",
-      timeoutMs: 5,
-      onSharedError: (site, _e, d) => errors.push(`${site}:${d}`),
-    });
-    expect((await off.get("x"))?.password).toBe("new");
-    expect(errors).toEqual(["x:read"]);
-    // A write waits for its answer as long as the client does; a refused one is reported.
-    const refused = { ...shared, put: down.put };
-    await syncedCredentials(local, refused, {
-      prefix: "APP_CRED_",
-      onSharedError: (site, _e, d) => errors.push(`${site}:${d}`),
-    }).put("z", { username: "u", password: "p" });
-    expect(errors).toEqual(["x:read", "z:write"]);
-    await expect(
-      syncedCredentials(local, refused).put("w", { username: "u", password: "p" }),
-    ).rejects.toThrow(/offline/);
-  });
-  it("synced: a site is read from the shared store once per version, here or in another process", async () => {
-    const shared = memoryEnvStore();
-    const read: string[] = [];
-    const timed = {
-      ...shared,
-      list: async () => {
-        throw new Error("listed the whole store");
-      },
-      getRows: async (names: string[]) => {
-        read.push(names[0] ?? "");
-        return shared.getRows(names);
-      },
-    };
-    const dir = mkdtempSync(join(tmpdir(), "cv-ver-"));
-    const versions = versionsFile(join(dir, "versions.json"));
-    const local = memoryCredentials();
-    const a = syncedCredentials(local, timed, { prefix: "APP_CRED_", versions });
-    await a.put("x", { username: "u", password: "p" });
-    read.length = 0;
-    for (let i = 0; i < 5; i++) expect((await a.get("x"))?.password).toBe("p");
-    // Another process on this machine: same copy, same version, no read.
-    const b = syncedCredentials(local, timed, { prefix: "APP_CRED_", versions });
-    expect((await b.get("x"))?.password).toBe("p");
-    expect(read).toEqual([]);
-    // Changed elsewhere: read once, then served from here again.
-    await shared.put("APP_CRED_X_PASSWORD", "new", { replace: true });
-    expect((await b.get("x"))?.password).toBe("new");
-    expect((await b.get("x"))?.password).toBe("new");
-    expect((await a.get("x"))?.password).toBe("new");
-    expect(read).toEqual(["APP_CRED_X_USERNAME"]);
-    // Nothing there: no read at all.
-    expect(await a.get("none")).toBeNull();
-    expect(read).toHaveLength(1);
-  });
-  it("versions file: many writers at once lose no change", async () => {
-    const path = join(mkdtempSync(join(tmpdir(), "cv-lock-")), "versions.json");
-    const sites = Array.from({ length: 20 }, (_, i) => `s${i}`);
-    await Promise.all(sites.map((s) => versionsFile(path).set(s, "v1")));
-    expect(sites.map((s) => versionsFile(path).get(s))).toEqual(sites.map(() => "v1"));
+    expect(changedFields(null, a)).toEqual(["username", "password", "recoveryCodes"]);
   });
   it("layered: first hit wins, writes go to the first store", async () => {
     const a = memoryCredentials({ s: { username: "a", password: "1" } });

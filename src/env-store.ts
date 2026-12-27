@@ -157,7 +157,7 @@ const describe = (o: PutOptions = {}) =>
 const expiryOf = (description: string | undefined): string | null =>
   description?.startsWith(EXPIRES) ? description.slice(EXPIRES.length) : null;
 
-/** A store that knows the version of each entry: what `syncedCredentials` needs of the shared one. */
+/** A store that knows the version of each entry: it lists and reads rows by name. */
 export type VersionedEnvStore = EnvStore & Required<Pick<EnvStore, "listNames" | "getRows">>;
 
 /** SSM under `prefix`: `/prefix/NAME`. The client comes in so tests pass a fake. */

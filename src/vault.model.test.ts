@@ -1,0 +1,533 @@
+/**
+ * A random model of the vault: machines with several processes each, one S3 that answers late, loses
+ * answers after the write, says 412 or 409 and goes down, and processes killed between any two waits.
+ * Time is virtual, so a run takes milliseconds. Every document that reaches S3 is checked with rules
+ * that share no code with the merge.
+ *
+ *   MODEL_SEEDS=2000 MODEL_FROM=1 pnpm vitest run src/vault.model.test.ts
+ */
+import { writeSync } from "node:fs";
+import { isDeepStrictEqual as eq } from "node:util";
+import { expect, it } from "vitest";
+import type { Credential } from "./credentials.js";
+import { type Edit, firstDoc, type LoginDoc, pack, type Raw, unpack } from "./login-doc.js";
+import type { LocalLogins, LoginFile } from "./login-file.js";
+import { type LoginRemote, Moved, memoryLoginRemote } from "./login-remote.js";
+import {
+  type Clock,
+  LoginClash,
+  type Receipt,
+  type VaultCredentials,
+  vaultCredentials,
+} from "./vault.js";
+
+const SEEDS = Number(process.env.MODEL_SEEDS ?? 150);
+const FROM = Number(process.env.MODEL_FROM ?? 1);
+const SITES = ["a", "b", "c", "d"];
+const SCALARS = ["username", "password", "previousPassword", "tryingPassword", "codesInbox"];
+/** Saves nobody asked an older value from; the others may bring one back. */
+type Op = "edit" | "undo" | "restore" | "share" | "take" | "rollback";
+
+const never = <T>() => new Promise<T>(() => {});
+const mulberry = (seed: number) => {
+  let a = seed * 2_654_435_761;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+};
+
+const total = { events: 0, saves: 0, edits: 0, kills: 0, lostAnswers: 0, clashes: 0, undos: 0 };
+
+async function run(seed: number) {
+  const rnd = mulberry(seed);
+  const int = (n: number) => Math.floor(rnd() * n);
+  const pick = <T>(list: readonly T[]): T => list[int(list.length)] as T;
+  const chance = (p: number) => rnd() < p;
+  let bug: unknown;
+  const fail = (why: string): never => {
+    bug ??= new Error(`seed ${seed}: ${why}`); // the vault may catch the throw
+    throw bug;
+  };
+
+  // ---- time ----
+  let now = Date.UTC(2026, 0, 1);
+  let skew = 0;
+  let order = 0;
+  const queue: { at: number; n: number; fn: () => void }[] = [];
+  const at = (ms: number, fn: () => void) => {
+    const e = { at: now + ms, n: order++, fn };
+    queue.push(e);
+    return () => {
+      const i = queue.indexOf(e);
+      if (i >= 0) queue.splice(i, 1);
+    };
+  };
+  const wait = (ms: number) => new Promise<void>((r) => void at(ms, r));
+
+  // ---- S3 ----
+  const s3 = memoryLoginRemote();
+  let doc!: LoginDoc;
+  let healed = false;
+  let downUntil = 0;
+  /** Every edit that was ever in a log, by id. */
+  const edits = new Map<string, { edit: Edit; op: Op }>();
+  const usedCodes = new Set<string>();
+  const seenEdits = new Set<string>();
+
+  /** The document that just became the newest. */
+  const check = (next: LoginDoc, op: Op) => {
+    total.saves++;
+    const prev = doc;
+    if (next.version !== prev.version + 1)
+      fail(`version ${prev.version} to ${next.version} in ${op}`);
+    const added = new Map<string, string[]>();
+    for (const site of Object.keys(next.history)) {
+      const kept = prev.history[site] ?? [];
+      const list = next.history[site] ?? [];
+      if (!eq(list.slice(0, kept.length), kept)) fail(`the history of ${site} changed`);
+      const login = next.logins[site];
+      const last = list.at(-1);
+      if (!eq(last?.cred ?? null, login?.cred ?? null))
+        fail(`${site} is not its last history entry`);
+      for (let i = kept.length; i < list.length; i++) {
+        const [was, is] = [list[i - 1], list[i]];
+        if (!is) continue;
+        if (is.v !== (was?.v ?? 0) + 1) fail(`${site}: the history numbers skip`);
+        added.set(is.edit, [...(added.get(is.edit) ?? []), site]);
+        // An edit that was given up leaves two entries: what it held, and what stands all the same.
+        if (list[i + 1]?.edit === is.edit) {
+          if (!eq(list[++i]?.cred, was?.cred ?? null)) fail(`${site}: a given up edit changed it`);
+          added.get(is.edit)?.push(site);
+          continue;
+        }
+        // What the login was, without the states that an edit held and never brought here.
+        const stood = list.slice(0, i).filter((h, j) => list[j + 1]?.edit !== h.edit);
+        step(
+          site,
+          stood.map((h) => h.cred),
+          is.cred,
+          is.edit,
+          op,
+        );
+      }
+    }
+    for (const site of Object.keys(prev.history))
+      if (!next.history[site]) fail(`the history of ${site} is gone`);
+    for (const site of Object.keys(prev.logins))
+      if (!next.logins[site] && prev.history[site]?.length === next.history[site]?.length)
+        fail(`${site} is gone`);
+    for (const [id, sites] of added) {
+      if (seenEdits.has(id)) fail("an edit landed twice");
+      seenEdits.add(id);
+      const known = edits.get(id);
+      if (!known) {
+        if (op !== "rollback") fail("an edit from no log");
+        continue;
+      }
+      const want = known.edit.sites.map((p) => p.site);
+      const once = [...sites].sort().join();
+      if (once !== [...want].sort().join() && once !== [...want, ...want].sort().join())
+        fail(`edit of ${want} landed on ${sites}`);
+    }
+    doc = next;
+  };
+
+  /** One entry of one login's history, against the rules a person would write down. */
+  const step = (site: string, before: (Raw | null)[], is: Raw | null, id: string, op: Op) => {
+    const known = edits.get(id);
+    const part = known?.edit.sites.find((p) => p.site === site);
+    const was = before.at(-1) ?? null;
+    const codes = (c: Raw | null) => (c?.recoveryCodes as string[] | undefined) ?? [];
+    // Somebody asked for an older value; or there was no login (one renamed there and back again).
+    const free = known?.op !== "edit" || op === "share" || !was;
+    if (free) for (const c of codes(is)) usedCodes.delete(`${site}:${c}`);
+    if (is) for (const c of codes(was)) if (!codes(is).includes(c)) usedCodes.add(`${site}:${c}`);
+    if (!part) return;
+    // A set of recovery codes is of one making: two sets mixed hold dead codes.
+    if (new Set(codes(is).map((c) => c.split("-")[0])).size > 1)
+      fail(`${site}: mixed recovery codes`);
+    if (free || eq(is, was)) return;
+    // A person would lay an edit only on the login its maker saw: that account, those old values.
+    if (was.username !== part.account) fail(`${site}: laid on another account`);
+    if ((!is || is.username !== was.username) && !eq(was, part.base))
+      fail(`${site}: removed or renamed, though it changed since`);
+    for (const f of SCALARS) {
+      const [v, w] = [is?.[f], was?.[f]];
+      if (eq(v, w) || !is) continue;
+      const c = part.fields[f];
+      if (!c || !eq(c.now, v)) fail(`${site}.${f} was set by no edit`);
+      if (!eq(c?.was, w)) fail(`${site}.${f}: laid over a value its maker never saw`);
+      // `previousPassword` is an older password by design: after an undo the same one is right again.
+      if (v && f !== "previousPassword" && before.some((c) => eq(c?.[f], v)))
+        fail(`${site}.${f} went back to an older value`);
+    }
+    if (is && !part.remove)
+      for (const [f, c] of Object.entries(part.fields))
+        if (SCALARS.includes(f) && !eq(is[f], c.now)) fail(`${site}.${f}: the edit did not land`);
+    for (const c of codes(is))
+      if (usedCodes.has(`${site}:${c}`)) fail(`${site}: a used code is back`);
+  };
+
+  // ---- machines and processes ----
+  interface Proc {
+    alive: boolean;
+    op: Op;
+    died: Promise<void>;
+    end: () => void;
+  }
+  const newProc = (): Proc => {
+    let end = () => {};
+    const died = new Promise<void>((r) => {
+      end = r;
+    });
+    return { alive: true, op: "edit", died, end };
+  };
+  const machines = Array.from({ length: 1 + int(3) }, (_, i) => ({
+    name: `m${i + 1}`,
+    local: { format: 1, etag: null, doc: null, log: [], localOnly: {} } as LocalLogins,
+    lock: Promise.resolve() as Promise<void>,
+    diskFull: false,
+  }));
+  type Machine = (typeof machines)[number];
+  /** Nothing leaves a log unless S3 has it, or it is an undo that has nothing left to take back. */
+  const checkLog = (m: Machine, next: LocalLogins, op: Op) => {
+    for (const e of next.log)
+      if (!edits.has(e.id)) {
+        edits.set(e.id, { edit: e, op });
+      }
+    for (const e of m.local.log) {
+      if (next.log.some((x) => x.id === e.id)) continue;
+      const landed = e.sites.map((p) => doc.history[p.site]?.some((h) => h.edit === e.id));
+      if (landed.every(Boolean)) continue;
+      if (landed.some(Boolean)) fail("half an edit left the log");
+      if (!e.undo)
+        fail(`${m.name} dropped an edit of ${e.sites.map((p) => p.site)} that is nowhere`);
+    }
+  };
+  const fileOf = (m: Machine, p: Proc): LoginFile => ({
+    load: () => m.local,
+    async change(next) {
+      const turn = m.lock;
+      let free = () => {};
+      m.lock = new Promise((r) => {
+        free = r;
+      });
+      await turn;
+      await wait(int(4));
+      // Killed with the lock held: it goes stale, and another process takes it.
+      if (!p.alive) free();
+      if (!p.alive) return never();
+      try {
+        const was = m.local;
+        const then = next(was);
+        if (then !== was && m.diskFull && chance(0.5)) throw new Error("ENOSPC");
+        if (then !== was) {
+          const stored = JSON.parse(JSON.stringify(then)) as LocalLogins;
+          checkLog(m, stored, p.op);
+          m.local = stored;
+        }
+      } finally {
+        free();
+      }
+      if (!healed && chance(0.02)) kill(p);
+      await wait(int(3));
+      return p.alive ? m.local : never();
+    },
+  });
+  const kill = (p: Proc) => {
+    if (p.alive) total.kills++;
+    p.alive = false;
+    p.end();
+  };
+  /** The network between one process and S3. */
+  const remoteOf = (p: Proc): LoginRemote => {
+    const call = async <T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> => {
+      if (signal?.aborted) throw signal.reason;
+      const gaveUp = new Promise<never>((_, no) =>
+        signal?.addEventListener("abort", () => p.alive && no(signal.reason), { once: true }),
+      );
+      const answer = (async () => {
+        const slow = !healed && chance(0.05);
+        await wait(slow ? 2_000 + int(12_000) : 10 + int(60)); // late: S3 may act after its caller gave up
+        if (!healed && now < downUntil) {
+          if (chance(0.5)) return never<T>();
+          throw new Error("ECONNREFUSED");
+        }
+        if (!healed && chance(0.02)) throw new Error("ECONNRESET");
+        const got = await fn().then(
+          (v) => ({ v }),
+          (err) => ({ err }),
+        );
+        if (!healed && chance(0.06)) {
+          total.lostAnswers++;
+          if (chance(0.5)) return never<T>();
+          throw new Error("socket hang up");
+        }
+        if (!healed && chance(0.02)) kill(p);
+        await wait(slow ? int(4_000) : 5 + int(30));
+        if (!p.alive) return never<T>();
+        if ("err" in got) throw got.err;
+        return got.v;
+      })();
+      return Promise.race([answer, gaveUp]);
+    };
+    return {
+      read: (etag, signal) => call(signal, () => s3.read(etag)),
+      write: (body, when, signal) => {
+        const op = p.op;
+        return call(signal, async () => {
+          if (!healed && chance(0.03)) throw new Moved(); // 409: a race S3 saw
+          const etag = await s3.write(body, when);
+          check(unpack(body), op);
+          return etag;
+        });
+      },
+      versions: (signal) => call(signal, () => s3.versions()),
+      readVersion: (id, signal) => call(signal, () => s3.readVersion(id)),
+    };
+  };
+  const clockOf = (p: Proc): Clock => ({
+    now: () => now + skew,
+    elapsed: () => now,
+    after: (ms, fn) => at(ms, () => p.alive && fn()),
+  });
+  const open = (m: Machine, p: Proc): VaultCredentials =>
+    vaultCredentials({
+      file: fileOf(m, p),
+      remote: remoteOf(p),
+      machine: m.name,
+      clock: clockOf(p),
+      random: rnd,
+      onSharedError: (_site, err, during) => {
+        if (err instanceof LoginClash) total.clashes++;
+        else if (/Refused|TypeError|RangeError/.test((err as Error).name))
+          fail(`${during}: ${(err as Error).message}`);
+      },
+    });
+
+  // ---- what people do ----
+  let n = 0;
+  const fresh = (kind: string) => `${kind}${++n}`;
+  const codes = () => {
+    const g = fresh("g");
+    return [1, 2, 3].map((i) => `${g}-${i}`);
+  };
+  const login = () => ({ username: fresh("u"), password: fresh("p"), recoveryCodes: codes() });
+  const without = (cred: Credential, f: keyof Credential) => {
+    const { [f]: _gone, ...rest } = cred;
+    return rest as Credential;
+  };
+  const changed = (c: Credential): Credential => {
+    switch (int(9)) {
+      case 0:
+      case 1:
+        return { ...c, password: fresh("p"), previousPassword: c.password };
+      case 2:
+        return { ...c, tryingPassword: fresh("t") };
+      case 3:
+        return { ...without(c, "tryingPassword"), password: fresh("p") };
+      case 4:
+        // With none left this would give the login as it was read, which asks for an undo.
+        return { ...c, recoveryCodes: c.recoveryCodes.length ? c.recoveryCodes.slice(1) : codes() };
+      case 5:
+        return { ...c, recoveryCodes: codes() };
+      case 6:
+        return { ...c, roles: [...(c.roles ?? []), fresh("r")] };
+      case 7:
+        return { ...c, details: { ...c.details, [fresh("d")]: fresh("x") } };
+      default:
+        return { ...c, username: fresh("u"), codesInbox: `${fresh("i")}@x.io` };
+    }
+  };
+  const act = async (store: VaultCredentials, p: Proc) => {
+    const site = pick(SITES);
+    const as = async <T>(op: Op, fn: () => Promise<T>) => {
+      p.op = op;
+      try {
+        return await fn();
+      } finally {
+        p.op = "edit";
+      }
+    };
+    const cred = await store.get(site);
+    if (chance(0.3)) await wait(int(chance(0.2) ? 60_000 : 500)); // others write meanwhile
+    const what = rnd();
+    /** A put that says ok left its values in an edit. */
+    const put = async (next: ReturnType<typeof login> | Credential) => {
+      await store.put(site, next);
+      for (const f of ["username", "password", "tryingPassword"] as const) {
+        const v = (next as Credential)[f];
+        const kept = (e: Edit) => e.sites.some((x) => x.site === site && x.fields[f]?.now === v);
+        if (v && v !== cred?.[f] && ![...edits.values()].some(({ edit }) => kept(edit)))
+          fail(`a put of ${site}.${f} said ok and kept nothing`);
+      }
+    };
+    if (!cred) return put(login());
+    if (what < 0.35) return put(changed(cred));
+    if (what < 0.42) {
+      const one = { ...cred, password: fresh("p") };
+      await put(one);
+      return put({ ...one, recoveryCodes: codes() });
+    }
+    if (what < 0.46)
+      return void (await Promise.all(
+        [changed(cred), changed(cred)].map((c) => store.put(site, c)),
+      ));
+    if (what < 0.5) return put(login());
+    if (what < 0.54) return void (await store.remove(site));
+    if (what < 0.68) {
+      // Tried on the site, refused there, taken back. A wrapper may add a role in between.
+      total.undos++;
+      const next = changed(cred);
+      await store.put(site, next);
+      if (chance(0.4)) await act(store, p);
+      const role = (await store.get(site))?.roles;
+      return as("undo", () =>
+        store.put(site, role && chance(0.5) ? { ...cred, roles: role } : cred),
+      );
+    }
+    if (what < 0.86) {
+      const other = pick(SITES.filter((s) => s !== site));
+      const there = await store.get(other);
+      const done: Receipt = await store.change(
+        chance(0.5) && !there
+          ? [
+              { site: other, cred },
+              { site, cred: null },
+            ] // a rename
+          : [
+              { site, cred: changed(cred) },
+              { site: other, cred: there ? changed(there) : login() },
+            ],
+      );
+      if (!chance(0.4)) return;
+      total.undos++;
+      return as("undo", () => store.undo(done));
+    }
+    if (what < 0.9) {
+      const kept = await store.versions(site);
+      const v = pick(kept)?.version;
+      return v && as("restore", () => store.restore(site, v));
+    }
+    if (what < 0.93) return void (await as("share", () => store.share({ sites: [site] })));
+    if (what < 0.96)
+      return void (await as("take", () => store.take({ sites: [site], overwrite: chance(0.5) })));
+    if (what < 0.98) {
+      const old = pick(await store.fileVersions());
+      return void (await as("rollback", () => store.rollback(old.id, { yes: true })));
+    }
+    downUntil = now + int(40_000);
+    if (chance(0.3)) skew = (int(5) - 2) * 86_400_000;
+  };
+
+  const isOurs = (err: unknown) =>
+    /^seed |TypeError|RangeError|Refused/.test(
+      `${(err as Error)?.message} ${(err as Error)?.name}`,
+    );
+  const life = async (m: Machine, steps: number) => {
+    let p = newProc();
+    let store = open(m, p);
+    for (let i = 0; i < steps; i++) {
+      const did = act(store, p).catch((err) => {
+        if (isOurs(err)) bug ??= err;
+      });
+      await Promise.race([did, p.died]);
+      if (!healed && chance(0.03)) kill(p);
+      if (!p.alive) {
+        p = newProc();
+        store = open(m, p);
+      }
+      if (chance(0.05)) m.diskFull = !m.diskFull;
+      await wait(int(chance(0.1) ? 90_000 : 300));
+    }
+  };
+
+  const drain = async (until: Promise<unknown>) => {
+    let done = false;
+    let broke: unknown;
+    until.then(
+      () => {
+        done = true;
+      },
+      (err) => {
+        broke = err;
+      },
+    );
+    for (;;) {
+      await new Promise<void>((r) => setImmediate(r));
+      if (bug) throw bug;
+      if (broke) throw broke;
+      if (done) return;
+      if (!queue.length) fail("stuck: nothing left to wait for");
+      let next = 0;
+      for (let i = 1; i < queue.length; i++) {
+        const [a, b] = [queue[i], queue[next]];
+        if (a && b && (a.at < b.at || (a.at === b.at && a.n < b.n))) next = i;
+      }
+      const [e] = queue.splice(next, 1);
+      if (!e) continue;
+      now = Math.max(now, e.at);
+      total.events++;
+      e.fn();
+    }
+  };
+
+  const start = { id: "init", by: "init", at: new Date(now).toISOString() };
+  const logins = Object.fromEntries(SITES.slice(0, 3).map((site) => [site, login()]));
+  doc = firstDoc({ logins }, start);
+  await s3.write(pack(doc), { create: true });
+  await drain(
+    Promise.all(
+      machines.flatMap((m) => Array.from({ length: 1 + int(3) }, () => life(m, 4 + int(8)))),
+    ),
+  );
+
+  // The network is back; every clash is settled by a person. Then nothing may wait or be missing.
+  healed = true;
+  await drain(
+    (async () => {
+      await wait(60_000); // what S3 still had in hand lands or fails
+      for (const m of machines) {
+        m.diskFull = false;
+        const p = newProc();
+        const store = open(m, p);
+        for (let i = 0; m.local.log.length; i++) {
+          if (i > 60) fail(`${m.name}: ${m.local.log.length} edits never land`);
+          await store.share();
+          const stuck = store.status().waiting.find((w) => w.clash);
+          if (!stuck) continue;
+          const sites = [pick(stuck.sites)];
+          p.op = chance(0.5) ? "share" : "take";
+          if (p.op === "share") await store.share({ sites });
+          else await store.take({ sites, overwrite: true });
+          p.op = "edit";
+        }
+      }
+      for (const m of machines) {
+        const p = newProc();
+        const store = open(m, p);
+        const names = await store.list();
+        if (!eq(names.sort(), Object.keys(doc.logins).sort())) fail(`${m.name} lists other logins`);
+        for (const site of names) {
+          const mine = JSON.parse(JSON.stringify(await store.get(site)));
+          const there = { recoveryCodes: [], passkeys: [], ...doc.logins[site]?.cred };
+          if (!eq(mine, there)) fail(`${m.name} reads another ${site}`);
+        }
+      }
+    })(),
+  );
+  for (const [id, { edit }] of edits)
+    if (!seenEdits.has(id) && !edit.undo)
+      fail(`an edit of ${edit.sites.map((p) => p.site)} is lost`);
+  total.edits += edits.size;
+}
+
+it(`${SEEDS} random runs`, async () => {
+  for (let seed = FROM; seed < FROM + SEEDS; seed++) await run(seed);
+  if (process.env.MODEL_SEEDS)
+    writeSync(1, `model: seeds ${FROM} to ${FROM + SEEDS - 1} ${JSON.stringify(total)}\n`);
+  expect(total.saves).toBeGreaterThan(SEEDS);
+}, 3_600_000);

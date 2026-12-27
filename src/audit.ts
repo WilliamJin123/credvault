@@ -9,7 +9,7 @@ export interface SecretUse {
   at: string;
   /** The credential's store name (`google`, `google@will`); for an API key, its address (`exa@env-1`). */
   credential: string;
-  field: "password" | "previousPassword" | "secret";
+  field: "password" | "previousPassword" | "tryingPassword" | "secret";
   /** The site the session is on; for an API key, the vendor. */
   site: string;
   /** The page, without its query (tokens ride in queries); for an API key, the endpoint. */
