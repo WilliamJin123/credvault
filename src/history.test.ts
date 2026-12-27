@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { memoryCredentials, pushCredentials, syncedCredentials } from "./credentials.js";
+import { memoryCredentials, pushCredentials } from "./credentials.js";
 import { memoryEnvStore } from "./env-store.js";
 import { changedFields, memoryCredentialHistory } from "./history.js";
+import { syncedCredentials } from "./synced.js";
 
 describe("credential history", () => {
   it("a wrong write is undone: the state before it is a version, even a removed field", async () => {

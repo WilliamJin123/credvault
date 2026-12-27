@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,10 +11,9 @@ import {
   memoryCredentials,
   pullCredentials,
   pushCredentials,
-  syncedCredentials,
-  versionsFile,
 } from "./credentials.js";
-import { memoryEnvStore, memoryUnshared, unsharedFile } from "./env-store.js";
+import { memoryEnvStore } from "./env-store.js";
+import { syncedCredentials, versionsFile } from "./synced.js";
 
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
@@ -179,26 +178,22 @@ describe("credentials", () => {
   it("synced: writes land here then there; reads prefer there, refresh here, and fall back", async () => {
     const shared = memoryEnvStore();
     const local = memoryCredentials({ trap: { username: "bait", password: "x", canary: true } });
-    let t = 0;
     const errors: string[] = [];
     const s = syncedCredentials(local, shared, {
       prefix: "APP_CRED_",
-      now: () => t,
       onSharedError: (site, _e, during) => errors.push(`${site}:${during}`),
     });
     await s.put("x", { username: "u", password: "p", recoveryCodes: ["c"] });
     expect(shared.values.APP_CRED_X_PASSWORD).toBe("p");
     expect(shared.values.APP_CRED_X_RECOVERY_CODES).toBe('["c"]');
-    // Changed elsewhere: seen after the reuse window, and this copy follows.
+    // Changed elsewhere: seen at once, and this copy follows.
     expect((await s.get("x"))?.password).toBe("p");
-    shared.values.APP_CRED_X_PASSWORD = "new";
-    expect((await s.get("x"))?.password).toBe("p");
-    t = 60_001;
+    await shared.put("APP_CRED_X_PASSWORD", "new", { replace: true });
     expect((await s.get("x"))?.password).toBe("new");
     expect((await local.get("x"))?.password).toBe("new");
     // Made on another machine: listed and read here with no pull.
-    shared.values.APP_CRED_Y_USERNAME = "y";
-    shared.values.APP_CRED_Y_VIA = "google";
+    await shared.put("APP_CRED_Y_USERNAME", "y");
+    await shared.put("APP_CRED_Y_VIA", "google");
     expect(await s.list()).toEqual(["trap", "x", "y"]);
     expect((await s.get("y"))?.via).toBe("google");
     // Canaries never travel, and are read only here.
@@ -207,7 +202,7 @@ describe("credentials", () => {
     // Shared store down: reads fall back, writes are reported, nothing is lost.
     const down = {
       ...shared,
-      getMany: () => new Promise<Record<string, string>>(() => {}),
+      listNames: () => new Promise<never>(() => {}),
       put: async () => Promise.reject(new Error("offline")),
     };
     const off = syncedCredentials(local, down, {
@@ -216,32 +211,29 @@ describe("credentials", () => {
       onSharedError: (site, _e, d) => errors.push(`${site}:${d}`),
     });
     expect((await off.get("x"))?.password).toBe("new");
-    await off.put("z", { username: "u", password: "p" });
-    expect((await local.get("z"))?.password).toBe("p");
+    expect(errors).toEqual(["x:read"]);
+    // A write waits for its answer as long as the client does; a refused one is reported.
+    const refused = { ...shared, put: down.put };
+    await syncedCredentials(local, refused, {
+      prefix: "APP_CRED_",
+      onSharedError: (site, _e, d) => errors.push(`${site}:${d}`),
+    }).put("z", { username: "u", password: "p" });
     expect(errors).toEqual(["x:read", "z:write"]);
     await expect(
-      syncedCredentials(local, down).put("w", { username: "u", password: "p" }),
+      syncedCredentials(local, refused).put("w", { username: "u", password: "p" }),
     ).rejects.toThrow(/offline/);
   });
   it("synced: a site is read from the shared store once per version, here or in another process", async () => {
     const shared = memoryEnvStore();
-    let n = 0;
     const read: string[] = [];
-    // A store that keeps change times, as SSM does.
     const timed = {
       ...shared,
       list: async () => {
         throw new Error("listed the whole store");
       },
-      listNames: async (names: string[]) =>
-        ((await shared.listNames?.(names)) ?? []).map((e) => ({ ...e, updatedAt: `t${n}` })),
-      getMany: async (names: string[]) => {
+      getRows: async (names: string[]) => {
         read.push(names[0] ?? "");
-        return shared.getMany(names);
-      },
-      put: async (name: string, value: string) => {
-        n++;
-        await shared.put(name, value);
+        return shared.getRows(names);
       },
     };
     const dir = mkdtempSync(join(tmpdir(), "cv-ver-"));
@@ -249,14 +241,14 @@ describe("credentials", () => {
     const local = memoryCredentials();
     const a = syncedCredentials(local, timed, { prefix: "APP_CRED_", versions });
     await a.put("x", { username: "u", password: "p" });
+    read.length = 0;
     for (let i = 0; i < 5; i++) expect((await a.get("x"))?.password).toBe("p");
     // Another process on this machine: same copy, same version, no read.
     const b = syncedCredentials(local, timed, { prefix: "APP_CRED_", versions });
     expect((await b.get("x"))?.password).toBe("p");
     expect(read).toEqual([]);
     // Changed elsewhere: read once, then served from here again.
-    shared.values.APP_CRED_X_PASSWORD = "new";
-    n++;
+    await shared.put("APP_CRED_X_PASSWORD", "new", { replace: true });
     expect((await b.get("x"))?.password).toBe("new");
     expect((await b.get("x"))?.password).toBe("new");
     expect((await a.get("x"))?.password).toBe("new");
@@ -264,56 +256,6 @@ describe("credentials", () => {
     // Nothing there: no read at all.
     expect(await a.get("none")).toBeNull();
     expect(read).toHaveLength(1);
-  });
-  it("synced: a write the shared store refused is not replaced by a read, and goes with the next one", async () => {
-    const shared = memoryEnvStore();
-    const path = join(mkdtempSync(join(tmpdir(), "cv-uns-")), "unshared.json");
-    const local = memoryCredentials();
-    let down = false;
-    const flaky = {
-      ...shared,
-      put: async (name: string, value: string, o?: { replace?: boolean }) => {
-        if (down) throw new Error("expired session");
-        await shared.put(name, value, o);
-      },
-    };
-    const open = () =>
-      syncedCredentials(local, flaky, { unshared: unsharedFile(path), onSharedError: () => {} });
-    await open().put("a", { username: "u", password: "old" });
-    expect(unsharedFile(path).names()).toEqual([]);
-    down = true;
-    await open().put("a", { username: "u", password: "new" });
-    expect(unsharedFile(path).names()).toEqual(["a"]);
-    expect(readFileSync(path, "utf8")).not.toContain("new");
-    // Another process, the shared store readable again: its older value does not win.
-    expect((await open().get("a"))?.password).toBe("new");
-    expect((await local.get("a"))?.password).toBe("new");
-    down = false;
-    await open().put("b", { username: "u", password: "b" });
-    expect(shared.values.CRED_A_PASSWORD).toBe("new");
-    expect(shared.values.CRED_B_PASSWORD).toBe("b");
-    expect(unsharedFile(path).names()).toEqual([]);
-  });
-  it("synced: a write that lands while an older one is sent stays unshared until it is sent too", async () => {
-    const shared = memoryEnvStore();
-    const local = memoryCredentials();
-    const unshared = memoryUnshared();
-    let during: (() => Promise<void>) | null = async () => {
-      during = null;
-      await unshared.add("a");
-      await local.put("a", { username: "u", password: "newer" });
-    };
-    const racing = {
-      ...shared,
-      put: async (name: string, value: string, o?: { replace?: boolean }) => {
-        await shared.put(name, value, o);
-        if (name === "CRED_A_PASSWORD") await during?.();
-      },
-    };
-    const s = syncedCredentials(local, racing, { unshared });
-    await s.put("a", { username: "u", password: "older" });
-    expect(unshared.names()).toEqual(["a"]);
-    expect((await s.get("a"))?.password).toBe("newer");
   });
   it("versions file: many writers at once lose no change", async () => {
     const path = join(mkdtempSync(join(tmpdir(), "cv-lock-")), "versions.json");

@@ -1,6 +1,14 @@
 // Vault files are shared by every process on the Mac (agents, the hub, the CLI).
 import { randomBytes } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import lockfile from "proper-lockfile";
 
@@ -8,21 +16,68 @@ import lockfile from "proper-lockfile";
 export function writeAtomic(file: string, text: string, mode = 0o600): void {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, text, { mode });
+  const fd = openSync(tmp, "wx", mode);
+  try {
+    writeFileSync(fd, text);
+    fsyncSync(fd); // else a power cut can leave the new name on an empty file
+  } finally {
+    closeSync(fd);
+  }
   renameSync(tmp, file);
 }
 
-/** Read-modify-write under a cross-process lock (`<file>.lock`), so a write never drops another's change. */
-export async function withFileLock<T>(file: string, fn: () => T | Promise<T>): Promise<T> {
+/** Another process held the lock for all of the wait; `fn` did not run. */
+export class LockBusy extends Error {
+  constructor(file: string, waitMs: number) {
+    super(`${file}: still locked after ${waitMs} ms`);
+    this.name = "LockBusy";
+  }
+}
+
+const LOCK_WAIT_MS = 20_000;
+
+/**
+ * Read-modify-write under a cross-process lock (`<file>.lock`), so a write never drops another's
+ * change. Only a held lock is waited for; a folder that cannot be written fails at once. A process
+ * that was stopped for 10 s can lose the lock while `fn` runs: `held` says whether it is still ours.
+ */
+export async function withFileLock<T>(
+  file: string,
+  fn: (held: () => boolean) => T | Promise<T>,
+  waitMs = LOCK_WAIT_MS,
+): Promise<T> {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const release = await lockfile.lock(file, {
-    realpath: false, // the file may not exist yet
-    stale: 10_000,
-    retries: { retries: 100, minTimeout: 10, maxTimeout: 200 },
-  });
+  const end = Date.now() + waitMs;
+  let release: () => Promise<void>;
+  let held = () => true;
+  for (let pause = 10; ; pause = Math.min(pause * 2, 80)) {
+    try {
+      release = await lockfile.lock(file, {
+        realpath: false, // the file may not exist yet
+        stale: 10_000,
+        // A Mac that slept while `fn` ran: the default throws outside any caller and ends the process.
+        onCompromised: () => {},
+      });
+      break;
+    } catch (err) {
+      if ((err as { code?: string }).code !== "ELOCKED") throw err;
+      if (Date.now() >= end) throw new LockBusy(file, waitMs);
+      await new Promise((r) => setTimeout(r, pause * (0.5 + Math.random())));
+    }
+  }
   try {
-    return await fn();
+    const inode = () => {
+      try {
+        return statSync(`${file}.lock`).ino;
+      } catch {
+        return null; // taken over, and let go again
+      }
+    };
+    const mine = inode();
+    held = () => mine !== null && inode() === mine;
+    return await fn(held);
   } finally {
-    await release();
+    // Another process has it now: its lock is not ours to end.
+    if (held()) await release().catch(() => undefined);
   }
 }

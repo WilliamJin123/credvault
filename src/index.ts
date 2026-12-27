@@ -36,6 +36,7 @@ export {
   type EnvNaming,
   envCredentials,
   fileCredentials,
+  type LocalCredentialStore,
   layeredCredentials,
   memoryCredentials,
   type PushOptions,
@@ -43,16 +44,12 @@ export {
   pushCredentials,
   RESERVED_DETAILS,
   ROLE_NAME,
-  type SeenVersions,
-  type SharedCredentialStore,
-  type SyncOptions,
-  syncedCredentials,
-  versionsFile,
 } from "./credentials.js";
 export {
   ENV_KEY,
   type EnvEntry,
   type EnvListing,
+  type EnvRow,
   type EnvStore,
   envFileStore,
   expiring,
@@ -69,6 +66,7 @@ export {
   type Unshared,
   unsharedFile,
   upsertDotenv,
+  type VersionedEnvStore,
   WouldReplace,
   WriteRaced,
 } from "./env-store.js";
@@ -149,6 +147,19 @@ export {
   type TrackingSecrets,
   trackingSecrets,
 } from "./secrets.js";
+export {
+  memoryWaiting,
+  type SeenVersions,
+  type SharedCredentialStore,
+  SharedMoved,
+  type SyncedCredentialStore,
+  type SyncOptions,
+  syncedCredentials,
+  versionsFile,
+  type WaitingWrite,
+  type WaitingWrites,
+  waitingFile,
+} from "./synced.js";
 export { tailJson, tailLines } from "./tail.js";
 export {
   base32Decode,

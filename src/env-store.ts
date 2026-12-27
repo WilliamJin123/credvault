@@ -55,6 +55,9 @@ export interface EnvListing {
   expiresAt: string | null;
 }
 
+/** A value and the version it was read at, from one answer: no write fits between the two. */
+export type EnvRow = Omit<EnvListing, "expiresAt"> & { value: string };
+
 export interface PutOptions {
   /** ISO time the value stops working; absent = it does not, or nobody knows. */
   expiresAt?: string | undefined;
@@ -64,6 +67,8 @@ export interface PutOptions {
    * a projection) sets it; a surface sets it after a person or an agent confirmed.
    */
   replace?: boolean | undefined;
+  /** `replace` only the version the caller read (0: there was none); over a later one it is not confirmed. */
+  over?: number | undefined;
 }
 
 /**
@@ -120,6 +125,8 @@ export interface EnvStore {
   list(): Promise<EnvListing[]>;
   /** The listing's rows for these names only; one that does not exist has no row. Never values. */
   listNames?(names: string[]): Promise<EnvListing[]>;
+  /** The named entries that exist, each value with the version it was read at. */
+  getRows?(names: string[]): Promise<EnvRow[]>;
   get(name: string): Promise<string | null>;
   /** The named entries that exist, in as few round trips as the store allows (SSM: ten a call). */
   getMany(names: string[]): Promise<Record<string, string>>;
@@ -150,8 +157,11 @@ const describe = (o: PutOptions = {}) =>
 const expiryOf = (description: string | undefined): string | null =>
   description?.startsWith(EXPIRES) ? description.slice(EXPIRES.length) : null;
 
+/** A store that knows the version of each entry: what `syncedCredentials` needs of the shared one. */
+export type VersionedEnvStore = EnvStore & Required<Pick<EnvStore, "listNames" | "getRows">>;
+
 /** SSM under `prefix`: `/prefix/NAME`. The client comes in so tests pass a fake. */
-export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
+export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
   const path = (name: string) => {
     if (!ENV_KEY.test(name)) throw new Error(`env store: bad name ${name}`);
     return `${prefix}/${name}`;
@@ -159,7 +169,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
   const nameOf = (p: string | undefined) => p?.slice(prefix.length + 1) ?? "";
   const byName = <T extends { name: string }>(rows: T[]) =>
     rows.sort((a, b) => a.name.localeCompare(b.name));
-  type Row = Omit<EnvListing, "expiresAt">;
+  type Row = Omit<EnvRow, "value">;
   const rowOf = (p: Pick<Parameter, "Name" | "LastModifiedDate" | "Version">): Row => ({
     name: nameOf(p.Name),
     updatedAt: p.LastModifiedDate?.toISOString() ?? null,
@@ -231,7 +241,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
   const versionOf = async (name: string) => (await stampsOf([name]))[0]?.version ?? 0;
   /** Decrypts, and keeps each value with the version it came with. */
   const readNow = async (names: string[]) => {
-    const out: Record<string, { value: string; version: number }> = {};
+    const out: Record<string, EnvRow> = {};
     for (const ten of tens(names)) {
       const r = await patient(() =>
         ssm.send(new GetParametersCommand({ Names: ten.map(path), WithDecryption: true })),
@@ -239,7 +249,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
       for (const p of r.Parameters ?? [])
         if (p.Name && p.Value !== undefined) {
           const row = rowOf(p);
-          out[row.name] = { value: p.Value, version: row.version ?? 0 };
+          out[row.name] = { ...row, value: p.Value };
           known.set(row.name, { stamp: stampOf(row), value: p.Value });
         }
     }
@@ -265,6 +275,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
   return {
     list,
     listNames: async (names) => (await stampsOf(names)).map((r) => ({ ...r, expiresAt: null })),
+    getRows: async (names) => Object.values(await readNow(names)),
     async all() {
       // Fresh, not the reused listing: everything means everything there now.
       const rows = await listNow();
@@ -284,7 +295,8 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
       for (;;) {
         // version without a decrypt; the value only when the guard needs it and the cached one is older
         let read = await versionOf(name);
-        if (!o?.replace && read) {
+        const sure = o?.replace && (o.over === undefined || o.over === read);
+        if (!sure && read) {
           const k = known.get(name);
           let held = k && k.stamp.split("@")[0] === String(read) ? k.value : undefined;
           if (held === undefined) {
@@ -292,7 +304,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
             held = now?.value;
             read = now ? now.version || read : 0;
           }
-          guard(name, value, held, o);
+          guard(name, value, held, undefined);
         }
         listed = null;
         known.delete(name);
@@ -360,21 +372,29 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): EnvStore {
 /** The level under a store's prefix that keeps the last value of each removed name. */
 export const REMOVED = "removed";
 
-export function memoryEnvStore(initial: Record<string, string> = {}): EnvStore & {
+export function memoryEnvStore(initial: Record<string, string> = {}): VersionedEnvStore & {
   values: Record<string, string>;
 } {
   const values = { ...initial };
   const expires = new Map<string, string>();
+  // One count for the whole store, so a name removed and made again never gets an old version.
+  let writes = 0;
+  const version = new Map(Object.keys(values).map((n) => [n, 0]));
+  const row = (name: string) => ({
+    name,
+    updatedAt: null,
+    version: version.get(name) ?? 0,
+    expiresAt: expiryOf(expires.get(name)),
+  });
   return {
     values,
-    list: async () =>
-      Object.keys(values)
-        .sort()
-        .map((name) => ({ name, updatedAt: null, expiresAt: expiryOf(expires.get(name)) })),
-    listNames: async (names) =>
+    list: async () => Object.keys(values).sort().map(row),
+    listNames: async (names) => names.filter((n) => n in values).map(row),
+    getRows: async (names) =>
       names
         .filter((n) => n in values)
-        .map((name) => ({ name, updatedAt: null, expiresAt: expiryOf(expires.get(name)) })),
+        .map(row)
+        .map(({ expiresAt: _, ...r }) => ({ ...r, value: values[r.name] as string })),
     all: async () =>
       Object.entries(values)
         .sort(([a], [b]) => a.localeCompare(b))
@@ -384,13 +404,17 @@ export function memoryEnvStore(initial: Record<string, string> = {}): EnvStore &
       Object.fromEntries(names.flatMap((n) => (n in values ? [[n, values[n] as string]] : []))),
     async put(name, value, o) {
       if (!ENV_KEY.test(name)) throw new Error(`env store: bad name ${name}`);
-      guard(name, value, values[name], o);
+      const sure = o?.over === undefined || o.over === (version.get(name) ?? 0);
+      guard(name, value, values[name], sure ? o : undefined);
       values[name] = value;
+      writes += 1;
+      version.set(name, writes);
       expires.set(name, describe(o));
     },
     async remove(name) {
       const had = name in values;
       delete values[name];
+      version.delete(name);
       expires.delete(name);
       return had;
     },
@@ -504,7 +528,7 @@ export interface SyncedEnvStore extends EnvStore {
   share(o?: { replace?: boolean }): Promise<string[]>;
 }
 
-/** Names (env names, or credential sites) whose last put reached only this machine. Never values. */
+/** Env names whose last put reached only this machine. Never values. */
 export interface Unshared {
   names(): string[];
   add(name: string): void | Promise<void>;
