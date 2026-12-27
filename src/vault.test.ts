@@ -643,6 +643,88 @@ describe("an old login never comes back over a newer one", () => {
     expect(await w.password("n")).toBeUndefined();
   });
 
+  it("a removal is of the copy its caller holds: beside the put, or after a rotation from the same read", async () => {
+    const ways: Record<
+      string,
+      (
+        m: CredentialStore & Pick<Awaited<ReturnType<typeof world>>["m1"], "change" | "remove">,
+      ) => Promise<() => Promise<unknown>>
+    > = {
+      "side by side": async (m) => {
+        const cred = await read(m);
+        return () => Promise.all([m.put("z", cred), m.remove("x")]);
+      },
+      "a read of the old site beside the put": async (m) => {
+        const cred = await read(m);
+        return async () => {
+          await Promise.all([m.put("z", cred), m.get("x")]);
+          await m.get("x"); // also after it
+          await m.remove("x");
+        };
+      },
+      "a merge that says what it read": async (m) => {
+        const cred = await read(m);
+        return () =>
+          m.change([
+            { site: "z", cred: pw(cred.password ?? "") },
+            { site: "x", cred: null, was: cred },
+          ]);
+      },
+    };
+    for (const [name, way] of Object.entries(ways)) {
+      const w = await world();
+      const go = await way(w.m1);
+      await newPassword(w, "new");
+      w.later();
+      await w.m1.list();
+      await go();
+      expect(await w.password(), name).toBe("new");
+      expect(w.m1.errors[0]?.err, name).toBeInstanceOf(LoginClash);
+    }
+    for (const how of ["change", "put and remove", "side by side"]) {
+      const w = await world();
+      const cred = await read(w.m1);
+      const rename = () =>
+        w.m1.change([
+          { site: "z", cred },
+          { site: "x", cred: null },
+        ]);
+      const rotate = w.m1.put("x", { ...cred, password: "new" });
+      if (how !== "side by side") await rotate;
+      if (how === "put and remove") {
+        await w.m1.put("z", cred);
+        await w.m1.remove("x");
+      } else await rename();
+      await rotate;
+      expect(await w.password(), how).toBe("new");
+      expect(w.m1.errors[0]?.err, how).toBeInstanceOf(LoginClash);
+    }
+    // The copy with the new password in it may go.
+    const w = await world();
+    const cred = { ...(await read(w.m1)), password: "new" };
+    await w.m1.put("x", cred);
+    await w.m1.change([
+      { site: "z", cred },
+      { site: "x", cred: null },
+    ]);
+    expect(await w.password()).toBeUndefined();
+    expect(await w.password("z")).toBe("new");
+  });
+
+  it("two fields dropped that together leave no login: `share` refuses that one, others go", async () => {
+    const w = await world({ x: pw("p", { via: "google" }), k: pw("1") });
+    const [x, k] = [await read(w.m1), await read(w.m1, "k")];
+    const { password: _p, ...noPassword } = await read(w.m2);
+    await w.m2.put("x", noPassword);
+    await w.m2.put("k", { ...(await read(w.m2, "k")), password: "2" });
+    const { via: _v, ...noVia } = x;
+    await w.m1.put("x", noVia);
+    await w.m1.put("k", { ...k, password: "3" });
+    expect(await w.m1.share({ sites: ["x", "k"] })).toEqual(["k"]);
+    expect(await w.password("k")).toBe("3");
+    expect(await w.password()).toBeUndefined();
+  });
+
   it("a new `via` beside a password: `share` brings no old password back", async () => {
     const w = await world();
     const cred = await read(w.m1);
@@ -652,12 +734,15 @@ describe("an old login never comes back over a newer one", () => {
     expect(await w.password()).toBe("new");
   });
 
-  it("a login that a read found gone may be made again by the process that once put it", async () => {
+  it("a login that a read found gone: only a new one may come, not the one this process once put", async () => {
     const w = await world({ y: pw("y") });
     await w.m1.put("x", pw("one"));
     await w.m2.remove("x");
     w.later();
     expect(await w.m1.get("x")).toBeNull();
+    // The read may be another caller's: the copy that was put before stays out.
+    await expect(w.m1.put("x", pw("one"))).rejects.toThrow(ReadFirst);
+    await expect(w.m1.put("x", pw("one", { url: "https://x.io" }))).rejects.toThrow(ReadFirst);
     await w.m1.put("x", pw("two"));
     expect(await w.password()).toBe("two");
   });
@@ -739,13 +824,17 @@ describe("an old login never comes back over a newer one", () => {
     expect(await w.password()).toBe("typed");
   });
 
-  it("a login put on another site too, then read again: a removal is of what is there now", async () => {
+  it("a login put on another site too, then read again: a removal of a newer one asks first", async () => {
     const w = await world();
     await w.m1.put("fork", await read(w.m1));
     await newPassword(w, "new");
     await w.m1.get("x");
-    expect(await w.m1.remove("x")).toBe(true);
-    expect(w.m1.errors).toEqual([]);
+    // That read can be another caller's, so it does not say that this removal is of the newer one.
+    await w.m1.remove("x");
+    expect(w.m1.errors.map((e) => e.err)).toEqual([expect.any(LoginClash)]);
+    expect(await w.password()).toBe("new");
+    await w.m1.take({ sites: ["x"], overwrite: true });
+    await w.m1.change([{ site: "x", cred: null, was: await read(w.m1) }]);
     expect(await w.password()).toBeUndefined();
   });
 

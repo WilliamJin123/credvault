@@ -222,7 +222,7 @@ async function run(seed: number) {
         if (SCALARS.includes(f) && !eq(is[f], c.now)) fail(`${site}.${f}: the edit did not land`);
     // The edit that made a set may bring it here late, as below.
     const made = firstWith(site, "recoveryCodes", codes(is)) === known;
-    for (const c of codes(is))
+    for (const c of codes(is).filter((c) => !codes(was).includes(c)))
       if (!made && usedCodes.has(`${site}:${c}`)) fail(`${site}: a used code is back`);
   };
 
@@ -495,9 +495,29 @@ async function run(seed: number) {
       const other = pick(SITES.filter((s) => s !== site));
       const there = await store.get(other);
       const move = chance(0.5) && !there;
-      if (move && !old && chance(0.3)) {
-        await as("move", () => store.put(other, cred));
-        return void (await as("edit", () => store.remove(site), saw()));
+      // One read, used twice: the password it saves here is newer than the copy that moves.
+      const rotate = () => store.put(site, { ...cred, password: fresh("p") });
+      const beside = move && !old && chance(0.1) ? rotate().catch(() => undefined) : undefined;
+      if (move && !old && !beside && chance(0.2)) await rotate();
+      if (move && !old && chance(0.4)) {
+        const put = as("move", () => store.put(other, cred));
+        // Another caller in this process reads the site beside the put, or before the removal.
+        if (chance(0.3)) void store.get(site).catch(() => undefined);
+        await put;
+        if (chance(0.3)) await store.get(site);
+        await as("edit", () => store.remove(site), saw());
+        return void (await beside);
+      }
+      if (move && !old && chance(0.2)) {
+        // A merge of two logins: the new one is typed, so only `was` says what was read.
+        const { username, password, recoveryCodes } = cred;
+        const merged = { username, password, recoveryCodes };
+        const edit = [
+          { site: other, cred: merged },
+          { site, cred: null, was: cred },
+        ];
+        await as("edit", () => store.change(edit), saw());
+        return void (await beside);
       }
       const done: Receipt = move
         ? await as(

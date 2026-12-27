@@ -255,6 +255,16 @@ export function apply(there: Held | undefined, part: Part): Applied {
   return cred ? { cred } : { clash: out.map(([f]) => f) }; // the two together make no login
 }
 
+/** Only the part's fields over a login of the same account; null: another account, or the two make no login. */
+function fieldsOver(have: Raw, part: Part): Raw | null {
+  if (have.username !== part.account) return null;
+  const over = Object.entries(part.fields).map(([f, c]) => [
+    f,
+    mergeField(f, own(have, f), c, true),
+  ]);
+  return normal({ ...have, ...Object.fromEntries(over) });
+}
+
 /**
  * The login with this part over it, where the two clash and this machine's side counts: only the
  * fields the part changed. The whole `after` stands in when it removes the login or makes it another
@@ -263,14 +273,8 @@ export function apply(there: Held | undefined, part: Part): Applied {
 export function overlay(there: Raw | null, part: Part): Raw | null {
   const have = there && normal(there);
   const whole = part.remove || (own(part.fields, "username") && setsSignIn(part));
-  if (have && !whole && have.username === part.account) {
-    const over = Object.entries(part.fields).map(([f, c]) => [
-      f,
-      mergeField(f, own(have, f), c, true),
-    ]);
-    const cred = normal({ ...have, ...Object.fromEntries(over) });
-    if (cred) return cred;
-  }
+  const cred = have && !whole ? fieldsOver(have, part) : null;
+  if (cred) return cred;
   const unknown = Object.entries(there ?? {}).filter(([f]) => !KNOWN.has(f));
   return part.after && { ...Object.fromEntries(unknown), ...part.after };
 }
@@ -283,7 +287,7 @@ function outdated(there: Raw | null, part: Part): boolean {
   if (part.remove) return there !== null && !isBase(there, part);
   const have = there && normal(there);
   if (setsSignIn(part) || (there && !have)) return false;
-  return (have?.username ?? null) !== part.account || !have;
+  return !have || !fieldsOver(have, part);
 }
 
 /**
@@ -496,8 +500,9 @@ export function guard(
       return e.sites.map((p) => {
         const there = own(before.logins, p.site);
         // The whole login stands in only when the edit says how to sign in: else its password is old.
-        const whole =
-          p.after === null || (forced && (setsSignIn(p) || (there && !normal(there.cred))));
+        const old = p.after?.password !== undefined && !own(p.fields, "password");
+        const signIn = !old && (own(p.fields, "password") || own(p.fields, "via"));
+        const whole = p.after === null || (forced && (signIn || (there && !normal(there.cred))));
         return { ...p, whole };
       });
     });

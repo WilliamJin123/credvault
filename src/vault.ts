@@ -154,6 +154,8 @@ export interface VaultOptions {
 export interface Change extends LoginPutOptions {
   site: string;
   cred: CredentialInput | null;
+  /** For `cred: null`: the login as its caller read it. Another one there by now is a clash, not removed. */
+  was?: CredentialInput;
 }
 
 /** What `change` did: its edit, and each login before it (null: none). */
@@ -180,13 +182,14 @@ export interface VaultCredentials extends CredentialStore {
   put(site: string, cred: CredentialInput, o?: LoginPutOptions): Promise<void>;
   /**
    * Forget the login that is there now; true when there was one. After a put of that login, as read
-   * here, on another site: only when it is still the login that was read, until it is read again.
+   * here, on another site: only when it is still the login that was read. Another read or put of it
+   * does not change that, for it can be another caller's; a second `remove` is of what is there.
    */
   remove(site: string): Promise<boolean>;
   /**
    * One edit of one or more sites (`cred` null: forget it): all of it lands or none. The way to
    * rename: `[{ site: to, cred }, { site: from, cred: null }]`, `cred` as read from `from`, is a
-   * clash when `from` changed since.
+   * clash when `from` changed since. `was` says the same of any removal, as in a merge of two logins.
    */
   change(edits: Change[]): Promise<Receipt>;
   /** Put back what a `change` replaced. Throws `MovedOn` when a login changed again since. */
@@ -485,28 +488,51 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
   };
   /** The login this process last put on a site: what a put of a login that was not read here is compared with. */
   const lastPut = new Map<string, Raw>();
-  /** Logins read here and put on another site: a removal that follows is of the login as it was read. */
-  const movedOff = new Map<string, Read>();
+  /** Sites with a last put where a read here found no login since. */
+  const foundNone = new Set<string>();
+  /** Logins read here and put on another site: what a removal of the old site that follows is of. */
+  const movedOff = new Map<string, Raw>();
+  /**
+   * The login that `cred`, on its way to another site, was read as. What the puts from that read set
+   * counts only where `cred` has it too: a password saved from the same read is newer than this copy.
+   */
+  const movedBase = (cred: Raw, read: Read): Raw =>
+    tidy({
+      ...read.login,
+      ...Object.fromEntries(Object.entries(read.set).filter(([f, v]) => eq(own(cred, f), v))),
+    });
+  /** Worked out when a call starts: what others do here while it waits says nothing about it. */
+  const noteMoved = (all: Given[]) => {
+    for (const { site, cred, read } of all)
+      if (cred && read && read.site !== site) movedOff.set(read.site, movedBase(cred, read));
+  };
   const partFor = (v: Landing, g: Given): Part | null => {
     const { site, cred, read, replace, moved } = g;
     // Kept from the first try: another read or put here before the next try says nothing about this one.
-    g.last ??= { put: lastPut.get(site) };
+    g.last ??= { put: lastPut.get(site), gone: foundNone.has(site) };
     if (!cred) {
       if (!moved || replace) return wholePart(v, site, null);
       const { cred: have, on } = look(v, site);
-      return partOf(have, { site, on, base: asLeft(moved), fields: {} }, null);
+      return partOf(have, { site, on, base: moved, fields: {} }, null);
     }
     if (read?.site === site && !replace) return readPart(v, site, cred, read);
     const { cred: have, on } = look(v, site);
     const base = g.last.put;
-    if (base && !have && !replace) throw new ReadFirst(site, true);
+    const once = [
+      base,
+      ...(own(v.doc.history, site) ?? []).map((h) => h.cred),
+      ...v.stuck.map((s) => partIn(s.edit, site)?.after),
+    ];
+    if (base && !have && !replace) {
+      // The login went. Only a new one may come: read as gone, and with a password it never had. The
+      // reader can be another part of this process, so the read alone does not make an old copy good.
+      const isNew =
+        cred.password !== undefined && once.every((state) => state?.password !== cred.password);
+      if (!g.last.gone || !isNew) throw new ReadFirst(site, true);
+    }
     if (have && base && !replace) {
       const part = partOf(have, { site, on, base, fields: diff(base, cred) }, cred);
       // A field that goes back to what it once was: a copy from before that put, not made from it.
-      const once = [
-        ...(own(v.doc.history, site) ?? []).map((h) => h.cred),
-        ...v.stuck.map((s) => partIn(s.edit, site)?.after),
-      ];
       const old = ([f, c]: [string, Part["fields"][string]]) =>
         once.some((state) => state && goesBack(c, own(state, f)));
       if (Object.entries(part?.fields ?? {}).some(old)) throw new ReadFirst(site);
@@ -524,7 +550,8 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     if (read?.site === site && part) remember(read, part, edit.id);
     if (cred) lastPut.set(site, cred);
     else lastPut.delete(site);
-    movedOff.delete(site);
+    foundNone.delete(site);
+    if (!cred) movedOff.delete(site); // only a removal ends it: a read or a put can be another caller's
   };
   /** The put landed in the log: from now on what it set counts as read. */
   const remember = (read: Read, part: Part, id: string) => {
@@ -594,14 +621,18 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     site: string;
     cred: Raw | null;
     read?: Read;
-    /** A removal: the read that went to another site. */
-    moved?: Read | undefined;
+    /** A removal: the login it is of; none: the one that is there. */
+    moved?: Raw | undefined;
     /** What this process had last put on the site when this change was first tried. */
-    last?: { put: Raw | undefined };
+    last?: { put: Raw | undefined; gone: boolean };
   }
   /** Only a login read here can hold fields this version does not know; else they are dropped. */
-  const given = ({ site, cred: input, replace = false }: Change): Given => {
-    if (!input) return { site, cred: null };
+  const given = ({ site, cred: input, was, replace = false }: Change): Given => {
+    if (!input) {
+      if (!was) return { site, cred: null };
+      const { cred, read } = given({ site, cred: was });
+      return { site, cred: null, moved: read ? movedBase(cred as Raw, read) : (cred as Raw) };
+    }
     const read = (input as { [READ]?: () => Read })[READ]?.();
     const parsed = credentialSchema.parse(input) as Raw;
     const cred = normal(read ? (input as Raw) : parsed) ?? parsed;
@@ -622,6 +653,7 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       return;
     }
     const read = isRead(g) ? g.read : undefined;
+    noteMoved([g]);
     // Is there one already? And an edit made on a login of 100 saves ago would clash.
     await fresh();
     let made: Edit[] = [];
@@ -647,7 +679,6 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       return { ...l, log: [...l.log, edit] };
     });
     if (read && undone && !tooLate) Object.assign(read, { set: {}, edits: [] });
-    if (g.read && g.read.site !== site) movedOff.set(g.read.site, g.read);
     if (tooLate) lastPut.delete(site);
     else keep(g, undone ? undefined : made[0]);
     if (tooLate) report(site, new MovedOn([site]), "write");
@@ -663,9 +694,8 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       throw new Error("a change names each site once");
     if (all.some((e) => e.cred?.canary))
       throw new Error("a canary is put alone: it stays on its machine");
-    for (const { site, read } of all) if (read && read.site !== site) movedOff.set(read.site, read);
-    // Taken now: a read of the site while this waits or tries again says nothing about this change.
-    const asked = all.map((g) => (g.cred ? g : { ...g, moved: movedOff.get(g.site) }));
+    noteMoved(all);
+    const asked = all.map((g) => (g.cred ? g : { ...g, moved: g.moved ?? movedOff.get(g.site) }));
     if (all.some((e) => !e.cred)) await known();
     else await fresh();
     let edit = newEdit([]);
@@ -747,14 +777,13 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
   return {
     async get(site) {
       await fresh();
-      movedOff.delete(site); // a removal from here on is of what this read gives
       const l = here();
       const canary = own(l.localOnly, site);
       if (canary) return readable(site, canary);
       const { cred } = look(viewOf(l), site);
       if (!cred && !l.doc) throw new NeverRead(failed);
       if (!cred) {
-        lastPut.delete(site); // its caller knows that it is gone: a put from here on is a new login
+        foundNone.add(site); // a new login may come from here on
         return null;
       }
       const read: Read = { site, login: normal(cred) ?? cred, set: {}, edits: [] };
