@@ -7,9 +7,11 @@ Each choice as problem → card, oldest first, by area. Indented: a later card t
 ## Data
 
 - **2026-09-22** A wrong write must be undone.
-  → [SSM versions as history: one parameter per site, old state saved first](decisions/2026-09-22-credential-history-in-ssm.md)
+  → [SSM versions as history: one parameter per site, old state saved first](decisions/2026-09-22-credential-history-in-ssm.md) (replaced)
 - **2026-09-22** A login or token minted on one machine must be on every machine, with no pull chore, and work offline.
-  → [SSM as source of truth; local file is the offline copy](decisions/2026-09-22-shared-store-is-truth.md)
+  → [SSM as source of truth; local file is the offline copy](decisions/2026-09-22-shared-store-is-truth.md) (replaced)
+  - **2026-12-27** replaces: A login was several SSM rows, and SSM has no update-if-unchanged: a save could stop halfway, and two machines could write over each other. Three reviews of 800 lines of sync rules each found another case.
+    → [One S3 object for all logins: conditional PUT, local write-ahead log](decisions/2026-12-27-logins-one-s3-object.md)
 - **2026-10-19** Vendors have many keys (per owner, purpose, spend state). Flat env names (`EXA_API_KEY_3`) hold no owner, purpose, history or audit.
   → [API keys as vault rows; env names a one-way projection](decisions/2026-10-19-api-keys-in-the-vault.md)
 - **2026-11-05** Six scoped Cloudflare tokens moved into the vault. As ring keys, the projection made them one pool (`CLOUDFLARE_API_KEY_1..n`), but each token does a different job.

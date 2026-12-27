@@ -1,10 +1,10 @@
 ---
 title: "SSM versions as history: one parameter per site, old state saved first"
-status: current
+status: replaced
 date: 2026-09-22
 area: Data
 replaces: []
-replaced_by: []
+replaced_by: [2026-12-27-logins-one-s3-object]
 covers: [src/history.ts, src/credentials.ts]
 verified: c69315d
 sources: [commit 8ccf342]

@@ -6,7 +6,7 @@ area: Trust
 replaces: []
 replaced_by: []
 covers: [src/audit.ts, src/chain.ts, src/canary.ts]
-verified: c69315d
+verified: b9f4687
 sources: [commit df633ba, designs/briefs/2026-10-19-api-keys.md]
 ---
 ## Problem

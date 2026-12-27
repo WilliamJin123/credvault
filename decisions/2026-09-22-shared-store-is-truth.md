@@ -1,10 +1,10 @@
 ---
 title: "SSM as source of truth; local file is the offline copy"
-status: current
+status: replaced
 date: 2026-09-22
 area: Data
 replaces: []
-replaced_by: []
+replaced_by: [2026-12-27-logins-one-s3-object]
 covers: [src/credentials.ts, src/synced.ts, src/env-store.ts]
 verified: 86151c9
 sources: [commit 052c266, commit 1488794, commit 4375595, commit 9757bf6]

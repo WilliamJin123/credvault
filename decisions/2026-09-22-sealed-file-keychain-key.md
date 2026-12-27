@@ -6,7 +6,7 @@ area: Trust
 replaces: []
 replaced_by: []
 covers: [src/cipher.ts, src/credentials.ts]
-verified: c69315d
+verified: b9f4687
 sources: [commit df633ba, README.md]
 ---
 ## Problem
