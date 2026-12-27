@@ -292,6 +292,7 @@ async function run(seed: number) {
             c?.username === cred.username && c?.password === cred.password;
           p.again.held ||=
             has(then.doc?.logins[site]?.cred) ||
+            has(doc.logins[site]?.cred) || // read from S3 by now, not yet in the file here
             then.log.some((e) => e.sites.some((x) => x.site === site && has(x.after)));
         }
         if (then !== was && m.diskFull && chance(0.5)) throw new Error("ENOSPC");

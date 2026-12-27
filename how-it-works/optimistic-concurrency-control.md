@@ -1,7 +1,7 @@
 ---
 title: "Optimistic concurrency control: how a login edit reaches the S3 file"
 covers: [src/vault.ts, src/login-doc.ts, src/login-file.ts]
-verified: 1d83841
+verified: 3cd7740
 ---
 ## In one line
 
