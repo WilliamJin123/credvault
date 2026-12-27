@@ -138,11 +138,18 @@ describe("the four cases that were open on SSM", () => {
     const before = await read(m1);
     await m1.put("x", { ...before, password: "new", roles: ["main"] });
     await m1.put("x", { ...before, roles: ["main"] });
-    expect((await doc()).logins.x?.cred).toEqual({
-      username: "u",
-      password: "old",
-      roles: ["main"],
-    });
+    expect((await doc()).logins.x?.cred).toEqual(pw("old"));
+  });
+
+  it("1c. what another process did too is no undo: the new password stays", async () => {
+    const { m1, m2, doc, later } = await world({ x: pw("old", { recoveryCodes: ["1", "2"] }) });
+    const before = await read(m1);
+    await m1.put("x", { ...before, password: "new" });
+    await m2.put("x", { ...(await read(m2)), recoveryCodes: ["2"] });
+    later();
+    await m1.get("x");
+    await m1.put("x", { ...before, recoveryCodes: ["2"] });
+    expect((await doc()).logins.x?.cred).toEqual(pw("new", { recoveryCodes: ["2"] }));
   });
 
   it("2. an undo of a username change never mixes two accounts", async () => {

@@ -135,6 +135,11 @@ async function run(seed: number) {
     doc = next;
   };
 
+  /** The first edit that gave a field this value. */
+  const firstWith = (site: string, f: string, v: unknown) =>
+    [...edits.values()].find(({ edit }) =>
+      edit.sites.some((p) => p.site === site && eq(p.fields[f]?.now, v)),
+    );
   /** One entry of one login's history, against the rules a person would write down. */
   const step = (site: string, before: (Raw | null)[], is: Raw | null, id: string, op: Op) => {
     const known = edits.get(id);
@@ -161,14 +166,23 @@ async function run(seed: number) {
       if (!c || !eq(c.now, v)) fail(`${site}.${f} was set by no edit`);
       if (!eq(c?.was, w)) fail(`${site}.${f}: laid over a value its maker never saw`);
       // `previousPassword` is an older password by design: after an undo the same one is right again.
-      if (v && f !== "previousPassword" && before.some((c) => eq(c?.[f], v)))
+      // Nor is a value old when this edit made it, and somebody restored it from the history of a
+      // machine where the edit still waited (seed 8244).
+      if (
+        v &&
+        f !== "previousPassword" &&
+        firstWith(site, f, v) !== known &&
+        before.some((c) => eq(c?.[f], v))
+      )
         fail(`${site}.${f} went back to an older value`);
     }
     if (is && !part.remove)
       for (const [f, c] of Object.entries(part.fields))
         if (SCALARS.includes(f) && !eq(is[f], c.now)) fail(`${site}.${f}: the edit did not land`);
+    // The edit that made a set may bring it here late, as below.
+    const made = firstWith(site, "recoveryCodes", codes(is)) === known;
     for (const c of codes(is))
-      if (usedCodes.has(`${site}:${c}`)) fail(`${site}: a used code is back`);
+      if (!made && usedCodes.has(`${site}:${c}`)) fail(`${site}: a used code is back`);
   };
 
   // ---- machines and processes ----

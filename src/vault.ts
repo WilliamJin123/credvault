@@ -180,8 +180,6 @@ interface Read {
   /** What the puts from this read set, and their edits: they count as read, and an undo takes them back. */
   set: Raw;
   edits: string[];
-  /** The logins those puts gave: the same one again asks for nothing. */
-  puts: Raw[];
 }
 
 export function vaultCredentials(o: VaultOptions): VaultCredentials {
@@ -389,43 +387,34 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     const { cred: base, on } = look(v, site);
     return partOf(base, { site, on, base, fields: cred ? diff(base, cred) : {} }, cred);
   };
-  /** What the caller changed in the login it read. */
+  /** What the caller changed in the login it read. A field as it was read is only old: a newer value stays. */
   const readPart = (v: Landing, site: string, cred: Raw, read: Read): Part | null => {
     const base = tidy({ ...read.login, ...read.set });
-    const asked = Object.entries(diff(read.login, cred, true));
-    const fields = asked
-      // On top of what its last put set: a second new role joins the first, a used code goes from
-      // the new set.
+    // On top of what its last put set: a second new role joins the first, a used code goes from the
+    // new set.
+    const fields = Object.entries(diff(read.login, cred, true))
       .map(
         ([f, c]) => [f, { was: own(base, f), now: mergeField(f, own(base, f), c, true) }] as const,
       )
       .filter(([, c]) => !eq(c.was, c.now));
-    // Every field as it was read or as its puts gave it, and no such put: it takes a part of them
-    // back. With something new in it, a field as it was read is only old, and the newer value stays.
-    const back =
-      asked.every(([f, c]) => Object.hasOwn(read.set, f) && eq(read.set[f], c.now)) &&
-      !read.puts.some((p) => eq(p, cred));
-    const part = {
-      site,
-      on: read.on,
-      base,
-      fields: back ? diff(base, cred, true) : Object.fromEntries(fields),
-    };
-    return Object.keys(part.fields).length ? partOf(look(v, site).cred, part, cred) : null;
+    if (!fields.length) return null;
+    const part = { site, on: read.on, base, fields: Object.fromEntries(fields) };
+    return partOf(look(v, site).cred, part, cred);
   };
   /** The put landed in the log: from now on what it set counts as read. */
-  const remember = (read: Read, part: Part, id: string, cred: Raw) => {
-    read.puts.push(cred);
+  const remember = (read: Read, part: Part, id: string) => {
     for (const [f, c] of Object.entries(part.fields)) read.set = { ...read.set, [f]: c.now };
     read.edits.push(id);
   };
-  /** Is this put the login exactly as it was read? Fields that are so here without this caller do not count: a wrapper added them. */
-  const isAsRead = (v: Landing, site: string, cred: Raw, read: Read): boolean => {
-    const now = look(v, site).cred ?? {};
-    return Object.keys(diff(read.login, cred, true)).every(
-      (f) => !Object.hasOwn(read.set, f) && eq(own(now, f), own(cred, f)),
+  /**
+   * Is this put the login as it was read? Roles that the login here has by now do not count: a
+   * wrapper gives them to every put. Any other field does, also when it is so here already: "this
+   * code is used", said by two processes, must not take back the password one of them saved.
+   */
+  const isAsRead = (v: Landing, site: string, cred: Raw, read: Read): boolean =>
+    Object.keys(diff(read.login, cred, true)).every(
+      (f) => f === "roles" && eq(own(look(v, site).cred ?? {}, f), cred.roles),
     );
-  };
 
   /** The log with edit `id` taken back, by a new edit or, when it clashes, by giving it up. Null: a login moved on. */
   const takenBack = (l: LocalLogins, id: string, sites: string[]): LocalLogins | null => {
@@ -513,8 +502,8 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       made = [edit];
       return { ...l, log: [...l.log, edit] };
     });
-    if (read && undone && !tooLate) Object.assign(read, { set: {}, edits: [], puts: [] });
-    else if (read && made[0]?.sites[0]) remember(read, made[0].sites[0], made[0].id, cred);
+    if (read && undone && !tooLate) Object.assign(read, { set: {}, edits: [] });
+    else if (read && made[0]?.sites[0]) remember(read, made[0].sites[0], made[0].id);
     if (tooLate) report(site, new MovedOn([site]), "write");
     const mine = made.length ? made : l.log.filter((e) => partIn(e, site));
     if (!mine.length) return;
@@ -548,9 +537,9 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       );
       return sites.length ? { ...l, localOnly, log: [...l.log, edit] } : l;
     });
-    for (const { site, cred, read } of all) {
+    for (const { site, read } of all) {
       const part = partIn(edit, site);
-      if (read && cred && part) remember(read, part, edit.id, cred);
+      if (read && part) remember(read, part, edit.id);
     }
     if (edit.sites.length) await send([edit]);
     return { edit: edit.id, before };
@@ -621,7 +610,7 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       if (canary) return readable(site, canary);
       const { cred, on } = look(viewOf(l), site);
       if (!cred) return null;
-      const read: Read = { site, login: normal(cred) ?? cred, on, set: {}, edits: [], puts: [] };
+      const read: Read = { site, login: normal(cred) ?? cred, on, set: {}, edits: [] };
       return { ...readable(site, cred), [READ]: () => read };
     },
     async list() {

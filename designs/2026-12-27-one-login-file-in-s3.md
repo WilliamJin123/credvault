@@ -135,8 +135,8 @@ Refuse, throw `GuardRefused`, keep the edit, when: a login not named by the edit
 ### Undo and rollback (Recovery)
 
 - `put` returns nothing (the interface stays). `change(edits)` answers a receipt: the edit id and each login before it. `undo(receipt)` takes back the fields that edit changed, found by its id in the history, each only while it still holds what the edit gave it; else `MovedOn` and nothing changes. (The first draft wanted the login's last edit to be that id. Then another machine's new role would block the way back from a refused password.) An undo of an edit that waits is one more edit; of one that clashes, it withdraws it.
-- A put of a login exactly as it was read, after a put from that same read, is `undo` of that put. Fields that differ from the read but are so in the login here are a wrapper's, and do not count (case 1).
-- Several puts from one read: what they set counts as read. A field that is as it was read, in a put that changes something else, is only old: the newer value stays. A put that changes nothing else takes that field back.
+- A put of a login exactly as it was read, after a put from that same read, is `undo` of that put. Roles that differ from the read but are the ones the login here has by now are a wrapper's, and do not count (case 1). Any other field that differs makes it a normal put: two processes that both say "this code is used" must not take back the password one of them saved (the random model found this, seed 28366).
+- Several puts from one read: what they set counts as read. A field that is as it was read, in a put that changes something else, is only old: the newer value stays.
 - `restore(site, v)`: a history entry as a normal edit.
 - `fileVersions()` and `rollback(versionId)`: an old object's logins as a new save, version + 1. History is kept and gets an entry per login that changed. Shows which logins change first; writes only with `yes`. When the object is missing, unreadable or older, it is written over on the newest document known (the copy here, or the newest of the last 20 old versions that opens), so no save after the chosen version leaves the history.
 
