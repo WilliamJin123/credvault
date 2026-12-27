@@ -711,6 +711,61 @@ describe("an old login never comes back over a newer one", () => {
     expect(await w.password("z")).toBe("new");
   });
 
+  it("another caller's copy of the same login does not vouch for an older one", async () => {
+    const w = await world({ x: pw("old"), taken: pw("t") });
+    const cred = await read(w.m1);
+    await newPassword(w, "new");
+    w.later();
+    await w.m1.put("z", cred);
+    const newer = await read(w.m1);
+    await expect(w.m1.put("taken", newer)).rejects.toThrow(ReadFirst);
+    await w.m1.put("w", newer);
+    await w.m1.remove("x");
+    expect(w.m1.errors[0]?.err).toBeInstanceOf(LoginClash);
+    expect(await w.password()).toBe("new");
+  });
+
+  it("`was` counts as it is given, and so does the copy that the same change moves", async () => {
+    for (const how of ["edited", "typed", "moved"]) {
+      const w = await world();
+      const cred = await read(w.m1);
+      await newPassword(w, "new");
+      w.later();
+      const newer = await read(w.m1);
+      const was = { edited: { ...newer, password: "old" }, typed: pw("old"), moved: newer }[how];
+      await w.m1.change([
+        ...(how === "moved" ? [{ site: "z", cred }] : []),
+        { site: "x", cred: null, was: was as CredentialInput },
+      ]);
+      expect(w.m1.errors[0]?.err, how).toBeInstanceOf(LoginClash);
+      expect(await w.password(), how).toBe("new");
+    }
+  });
+
+  it("`take` and `undo` do not make an old copy good: renamed elsewhere, it stays out", async () => {
+    for (const how of ["take", "undo"]) {
+      const w = await world({ y: pw("y") });
+      await w.m1.put("x", pw("old"));
+      if (how === "take") await w.m1.take();
+      else
+        await w.m1.undo(
+          await w.m1.change([{ site: "x", cred: { ...(await read(w.m1)), url: "https://y.io" } }]),
+        );
+      w.later();
+      const theirs = await read(w.m2);
+      await w.m2.change([
+        { site: "z", cred: { ...theirs, password: "new" } },
+        { site: "x", cred: null, was: theirs },
+      ]);
+      w.later();
+      await w.m1.list();
+      await expect(w.m1.put("x", pw("old", { url: "https://x.io" })), how).rejects.toThrow(
+        ReadFirst,
+      );
+      expect(await w.password(), how).toBeUndefined();
+    }
+  });
+
   it("two fields dropped that together leave no login: `share` refuses that one, others go", async () => {
     const w = await world({ x: pw("p", { via: "google" }), k: pw("1") });
     const [x, k] = [await read(w.m1), await read(w.m1, "k")];
