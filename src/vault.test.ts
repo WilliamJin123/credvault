@@ -603,6 +603,65 @@ describe("an old login never comes back over a newer one", () => {
     }
   });
 
+  it("a read by this process between two tries of a change does not change what it was made on", async () => {
+    const w = await world({ x: pw("old"), y: pw("y") });
+    const file = memoryFile();
+    const { change } = file;
+    let between: (() => Promise<unknown>) | undefined;
+    // As the file on disk: when another process wins, the change is worked out again.
+    file.change = async (next) => {
+      const hook = between;
+      between = undefined;
+      if (hook) {
+        next(file.now);
+        await hook();
+      }
+      return change(next);
+    };
+    const m = w.machine("m3", {}, file);
+
+    const cred = await read(m);
+    await newPassword(w, "new");
+    await m.get("y"); // the copy here is of now
+    between = () => m.get("x");
+    await m.change([
+      { site: "z", cred },
+      { site: "x", cred: null },
+    ]);
+    expect(await w.password()).toBe("new");
+    expect(m.errors.map((e) => e.err)).toEqual([expect.any(LoginClash)]);
+
+    await m.put("n", pw("one"));
+    w.later();
+    await w.m2.remove("n");
+    w.later();
+    await m.list();
+    between = async () => {
+      await m.get("n");
+    };
+    await expect(m.put("n", pw("one", { via: "google" }))).rejects.toThrow(ReadFirst);
+    expect(await w.password("n")).toBeUndefined();
+  });
+
+  it("a new `via` beside a password: `share` brings no old password back", async () => {
+    const w = await world();
+    const cred = await read(w.m1);
+    await w.m2.put("x", { ...(await read(w.m2)), username: "u2", password: "new" });
+    await w.m1.put("x", { ...cred, via: "google" });
+    expect(await w.m1.share({ sites: ["x"] })).toEqual([]);
+    expect(await w.password()).toBe("new");
+  });
+
+  it("a login that a read found gone may be made again by the process that once put it", async () => {
+    const w = await world({ y: pw("y") });
+    await w.m1.put("x", pw("one"));
+    await w.m2.remove("x");
+    w.later();
+    expect(await w.m1.get("x")).toBeNull();
+    await w.m1.put("x", pw("two"));
+    expect(await w.password()).toBe("two");
+  });
+
   it("a new username alone: `share` sends no password along", async () => {
     const w = await world();
     const cred = await read(w.m1);

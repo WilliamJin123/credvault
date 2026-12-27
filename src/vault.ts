@@ -487,16 +487,18 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
   const lastPut = new Map<string, Raw>();
   /** Logins read here and put on another site: a removal that follows is of the login as it was read. */
   const movedOff = new Map<string, Read>();
-  const partFor = (v: Landing, { site, cred, read, replace }: Given): Part | null => {
+  const partFor = (v: Landing, g: Given): Part | null => {
+    const { site, cred, read, replace, moved } = g;
+    // Kept from the first try: another read or put here before the next try says nothing about this one.
+    g.last ??= { put: lastPut.get(site) };
     if (!cred) {
-      const moved = movedOff.get(site);
       if (!moved || replace) return wholePart(v, site, null);
       const { cred: have, on } = look(v, site);
       return partOf(have, { site, on, base: asLeft(moved), fields: {} }, null);
     }
     if (read?.site === site && !replace) return readPart(v, site, cred, read);
     const { cred: have, on } = look(v, site);
-    const base = lastPut.get(site);
+    const base = g.last.put;
     if (base && !have && !replace) throw new ReadFirst(site, true);
     if (have && base && !replace) {
       const part = partOf(have, { site, on, base, fields: diff(base, cred) }, cred);
@@ -592,6 +594,10 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     site: string;
     cred: Raw | null;
     read?: Read;
+    /** A removal: the read that went to another site. */
+    moved?: Read | undefined;
+    /** What this process had last put on the site when this change was first tried. */
+    last?: { put: Raw | undefined };
   }
   /** Only a login read here can hold fields this version does not know; else they are dropped. */
   const given = ({ site, cred: input, replace = false }: Change): Given => {
@@ -657,13 +663,15 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       throw new Error("a change names each site once");
     if (all.some((e) => e.cred?.canary))
       throw new Error("a canary is put alone: it stays on its machine");
+    for (const { site, read } of all) if (read && read.site !== site) movedOff.set(read.site, read);
+    // Taken now: a read of the site while this waits or tries again says nothing about this change.
+    const asked = all.map((g) => (g.cred ? g : { ...g, moved: movedOff.get(g.site) }));
     if (all.some((e) => !e.cred)) await known();
     else await fresh();
-    for (const { site, read } of all) if (read && read.site !== site) movedOff.set(read.site, read);
     let edit = newEdit([]);
     let before: Receipt["before"] = {};
     await write((l, v) => {
-      const sites = all.map((g) => partFor(v, g)).filter((p) => p !== null);
+      const sites = asked.map((g) => partFor(v, g)).filter((p) => p !== null);
       edit = { ...edit, sites };
       const was = (site: string) => look(v, site).cred;
       before = Object.fromEntries(
@@ -745,7 +753,10 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
       if (canary) return readable(site, canary);
       const { cred } = look(viewOf(l), site);
       if (!cred && !l.doc) throw new NeverRead(failed);
-      if (!cred) return null;
+      if (!cred) {
+        lastPut.delete(site); // its caller knows that it is gone: a put from here on is a new login
+        return null;
+      }
       const read: Read = { site, login: normal(cred) ?? cred, set: {}, edits: [] };
       return { ...readable(site, cred), [READ]: () => read };
     },

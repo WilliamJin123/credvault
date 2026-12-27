@@ -224,9 +224,13 @@ type Applied = { cred: Raw | null; clash?: undefined } | { cred?: undefined; cla
 /** Is the login still the one that a removal or a new username was made on? */
 const isBase = (there: Raw, { base }: Part): boolean =>
   base !== undefined && eq(normal(there) ?? there, normal(base) ?? base);
-/** A part that says itself how to sign in brings no old password along. */
+/**
+ * A part that says itself how to sign in brings no old password along: it sets the password, or it
+ * sets `via` on a login that has none. With a new `via` beside a password, that password was only read.
+ */
 const setsSignIn = (part: Part): boolean =>
-  own(part.fields, "password") !== undefined || own(part.fields, "via") !== undefined;
+  own(part.fields, "password") !== undefined ||
+  (own(part.fields, "via") !== undefined && part.after?.password === undefined);
 
 /** The part laid onto the login that is there; or the names of the fields it clashes on. */
 export function apply(there: Held | undefined, part: Part): Applied {
@@ -492,8 +496,8 @@ export function guard(
       return e.sites.map((p) => {
         const there = own(before.logins, p.site);
         // The whole login stands in only when the edit says how to sign in: else its password is old.
-        const signIn = own(p.fields, "password") || own(p.fields, "via");
-        const whole = p.after === null || (forced && (signIn || (there && !normal(there.cred))));
+        const whole =
+          p.after === null || (forced && (setsSignIn(p) || (there && !normal(there.cred))));
         return { ...p, whole };
       });
     });
