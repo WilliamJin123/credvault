@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { allowHostsRegex, gateConfigSchema, layer, planGate, SENTINEL, sentinel } from "./plan.js";
+import {
+  allowHostsRegex,
+  gateConfigSchema,
+  layer,
+  planGate,
+  SENTINEL,
+  sentinel,
+  VENDOR_HOSTS,
+  VENDOR_PLACES,
+} from "./plan.js";
 import { auditLine, modeOf } from "./run.js";
 
 const KEY = Buffer.alloc(32, 7);
@@ -71,6 +80,35 @@ describe("planGate", () => {
       site: "exa",
     });
     expect(plan.hosts).toEqual(["api.exa.ai", "restate.example.com"]);
+  });
+
+  it("names where each key goes in: the vendor's places, or the config's", () => {
+    expect(Object.keys(VENDOR_PLACES).sort()).toEqual(Object.keys(VENDOR_HOSTS).sort());
+    const all = new Map(
+      ["GEMINI_API_KEY", "GEMINI_API_KEY_1", "OPENAI_API_KEY", "A_TOKEN", "B_TOKEN"].map((n) => [
+        n,
+        `real-${n}`,
+      ]),
+    );
+    const { keys } = planGate(
+      gateConfigSchema.parse({
+        ...config,
+        hosts: { OPENAI_API_KEY: ["llm.example.com"], "*_TOKEN": ["a.example.com"] },
+        places: { B_TOKEN: ["X-Auth", "?Token"], GEMINI_API_KEY_1: ["?key"] },
+        roles: { w: { port: 4772, keys: ["*"] } },
+      }),
+      all,
+      KEY,
+    );
+    const places = Object.fromEntries([...keys.values()].map((k) => [k.name, k.places]));
+    const own = ["authorization", "x-api-key", "api-key"];
+    expect(places).toEqual({
+      GEMINI_API_KEY: ["x-goog-api-key", "authorization", "?key"],
+      GEMINI_API_KEY_1: ["?key"],
+      OPENAI_API_KEY: own,
+      A_TOKEN: own,
+      B_TOKEN: ["x-auth", "?Token"],
+    });
   });
 
   it("refuses a key with no hosts, a key listed as plain, and a shared port", () => {

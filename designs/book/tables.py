@@ -105,5 +105,9 @@ answers(a + 60,
  ('Values, the key gate, the audit', [
   ('Two machines, one token', 'Both writes land, and SSM keeps the later one. Its writer gets version 9 where it expected 8, and is told: WriteRaced. The other machine still reads its own copy. Its token is in the SSM history too. To stop it, not only find it, the store must know "write if unchanged".'),
   ('A chain and its writer', 'The hash needs no secret. Whoever can write the file can change a line and make every later hash again. Only a hash that is kept in another place shows it.'),
-  ('The gate dies', 'Its proxy ends with it, so every call of Weaver fails. No call goes around it, and with a stand-in it would be refused. launchd starts the gate again, with the same stand-ins.')]))
+  ('The gate dies', 'Its proxy ends with it, so every call of Weaver fails. No call goes around it, and with a stand-in it would be refused. launchd starts the gate again, with the same stand-ins.')]),
+ ('Logins in AWS', [
+  ('The old password after a hack', 'In the history of its login, up to 100 states, in the old files of the last 30 days, and in the sealed copy here. That is fine: the site does not take it any more. It is bad only if another site has the same one.'),
+  ('An administrator writes an empty file', 'The bucket asks who it is: only two callers may write. As me, it must also name the file it replaces. The guard against a small file is in our program, not in S3, so a program of its own gets past that. Then: rollback, for 30 days.'),
+  ('One file, and a million users', 'Here one person saves up to 28 times a day, and all of it is 60 KB. A million users save all the time, and each save would wait for all others and send everything. They need a row each.')]))
 done()

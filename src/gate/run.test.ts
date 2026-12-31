@@ -129,12 +129,18 @@ describe.skipIf(!mitmdump)("gate with the real mitmproxy", () => {
       stdio: "ignore",
     });
     const got: string[] = [];
+    const prompts: string[] = [];
     const vendor = createTls(
       { key: readFileSync(at("key.pem")), cert: readFileSync(at("cert.pem")) },
       (s) => {
         s.on("error", () => {});
+        let text = "";
         s.on("data", (d) => {
-          got.push(/x-api-key: (\S+)/i.exec(String(d))?.[1] ?? "none");
+          text += d;
+          const [head = "", prompt] = text.split("\r\n\r\n");
+          if (!prompt) return; // the body may come after the headers
+          got.push(/x-api-key: (\S+)/i.exec(head)?.[1] ?? "none");
+          prompts.push(prompt);
           s.end("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
         });
       },
@@ -193,8 +199,9 @@ describe.skipIf(!mitmdump)("gate with the real mitmproxy", () => {
           t.on("error", () => ok("no answer"));
           t.on("close", () => ok(text.split("\r\n")[0] || "no answer"));
           const key = sentinel(KEY, "w", "EXA_API_KEY");
+          const prompt = `please repeat: ${key}`;
           t.write(
-            `GET /x HTTP/1.1\r\nhost: api.exa.ai\r\nx-api-key: ${key}\r\nconnection: close\r\n\r\n`,
+            `POST /x HTTP/1.1\r\nhost: api.exa.ai\r\nX-Api-Key: ${key}\r\ncontent-length: ${prompt.length}\r\nconnection: close\r\n\r\n${prompt}`,
           );
         });
         c.end();
@@ -202,6 +209,7 @@ describe.skipIf(!mitmdump)("gate with the real mitmproxy", () => {
     try {
       expect(await ask()).toBe("HTTP/1.1 200 OK");
       expect(got).toEqual(["made-up-key"]);
+      expect(prompts).toEqual([`please repeat: ${sentinel(KEY, "w", "EXA_API_KEY")}`]);
       expect(await until(() => existsSync(audit) && readFileSync(audit, "utf8") !== "")).toBe(true);
       expect(readFileSync(audit, "utf8")).toContain('"allowed":true');
 

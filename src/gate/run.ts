@@ -157,7 +157,7 @@ export async function gate(config: GateConfig, o: GateOptions = {}): Promise<Run
     keys: Object.fromEntries(
       [...plan.keys].map(([s, k]) => [
         s,
-        { role: k.role, name: k.name, value: k.value, hosts: k.hosts },
+        { role: k.role, name: k.name, value: k.value, hosts: k.hosts, places: k.places },
       ]),
     ),
   };

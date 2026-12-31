@@ -50,7 +50,7 @@ The mechanisms the cards name, explained step by step.
 
 - [Compare-and-swap on a folder: how many processes share the local login state without a lock](how-it-works/local-login-folder.md): Each state is a file with the next number; a change reads n and makes n+1 with `link`, which fails when the name is taken, so two processes never write over each other and no lock can go stale.
 - [Optimistic concurrency control: how a login edit reaches the S3 file](how-it-works/optimistic-concurrency-control.md): An edit is written to a log on this disk, then merged into the newest document and sent with `If-Match`; a save that lost the race reads again and merges again.
-- [Sentinel swap: mitmproxy ends TLS on keyed hosts and replaces a stand-in with the real key](how-it-works/sentinel-swap.md): A process holds `wsk_…` in place of a key. Its proxy is the gate's mitmproxy listener for its role. On a keyed vendor host the addon finds the sentinel and puts the real key in; on any other host the request is an opaque tunnel.
+- [Sentinel swap: mitmproxy ends TLS on keyed hosts and replaces a stand-in with the real key](how-it-works/sentinel-swap.md): A process holds `wsk_…` in place of a key. Its proxy is the gate's mitmproxy listener for its role. On a keyed vendor host the addon puts the real key in, only in the header or query field where that vendor takes it; on any other host the request is an opaque tunnel.
 
 <!-- /notes -->
 

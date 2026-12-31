@@ -25,10 +25,34 @@ export const VENDOR_HOSTS: Readonly<Record<string, readonly string[]>> = {
   youtube: ["www.googleapis.com", "youtube.googleapis.com"],
 };
 
+/**
+ * Where each vendor's API takes its key, per its public docs: a header, or `?` and a query field.
+ * The gate swaps a sentinel there and nowhere else. No vendor here takes its key in a body.
+ */
+export const VENDOR_PLACES: Readonly<Record<string, readonly string[]>> = {
+  anthropic: ["x-api-key", "authorization"],
+  cerebras: ["authorization"],
+  cohere: ["authorization"],
+  exa: ["x-api-key", "authorization"],
+  gemini: ["x-goog-api-key", "authorization", "?key"],
+  groq: ["authorization"],
+  mistral: ["authorization", "x-api-key"],
+  openai: ["authorization"],
+  openalex: ["?api_key", "authorization"],
+  openrouter: ["authorization", "x-api-key"],
+  perplexity: ["authorization"],
+  typesafe: ["authorization"],
+  youtube: ["?key", "x-goog-api-key"],
+};
+/** For a key with its own `hosts` entry, when `places` does not name it. */
+const OWN_PLACES = ["authorization", "x-api-key", "api-key"];
+
 /** `wsk_` + 28 base32 characters: what a process holds in place of a key. */
 export const SENTINEL = /wsk_[a-z2-7]{28}/g;
 
 const HOST = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+/** A header name, or `?` and a query field. */
+const PLACE = /^\??[A-Za-z0-9_.-]+$/;
 /** A name, or a name with `*` in it (`EXA_API_KEY*`). */
 const NAME_GLOB = /^[A-Z*][A-Z0-9_*]*$/;
 
@@ -58,6 +82,21 @@ export const gateConfigSchema = z.object({
   sources: z.array(z.string().min(1)).min(1),
   /** Hosts per name or glob, for a key with no vendor (`RESTATE_AUTH_TOKEN`), or to replace the vendor's list. */
   hosts: z.record(z.string().regex(NAME_GLOB), z.array(z.string().regex(HOST)).min(1)).default({}),
+  /** Where a key goes in, per name or glob: a header (`x-auth`) or a query field (`?key`). Replaces the default. */
+  places: z
+    .record(
+      z.string().regex(NAME_GLOB),
+      // the addon looks a header up in lower case; a query field is matched as written
+      z
+        .array(
+          z
+            .string()
+            .regex(PLACE)
+            .transform((p) => (p[0] === "?" ? p : p.toLowerCase())),
+        )
+        .min(1),
+    )
+    .default({}),
   roles: z.record(z.string().regex(/^[a-z][a-z0-9-]{0,31}$/), roleSchema),
   /** The read relay (`relay.ts`): a loopback proxy to a vendor proxy whose login is `key`. */
   relay: z
@@ -89,6 +128,8 @@ export interface GateKey {
   name: string;
   value: string;
   hosts: string[];
+  /** The headers and `?query` fields the real key may go in. */
+  places: string[];
   /** The vendor, or the first host for a key with none. */
   site: string;
   keyId: string;
@@ -129,14 +170,27 @@ export function sentinel(gateKey: Buffer, role: string, name: string): string {
   return `wsk_${base32(mac).slice(0, 28)}`;
 }
 
+/** The config's own entry for a name: the exact one, or the first glob that fits. */
+function entryFor(name: string, entries: Record<string, string[]>): string[] | undefined {
+  return (
+    entries[name] ??
+    Object.entries(entries).find(([p]) => p.includes("*") && glob(p).test(name))?.[1]
+  );
+}
+
 function hostsFor(name: string, overrides: Record<string, string[]>): string[] | null {
-  const exact = overrides[name];
-  if (exact) return exact;
-  const byGlob = Object.entries(overrides).find(([p]) => p.includes("*") && glob(p).test(name));
-  if (byGlob) return byGlob[1];
+  const own = entryFor(name, overrides);
+  if (own) return own;
   const vendor = parseVendorKeyName(name)?.vendor;
   const listed = vendor ? VENDOR_HOSTS[vendor] : undefined;
   return listed ? [...listed] : null;
+}
+
+function placesFor(name: string, config: GateConfig): string[] {
+  const named = entryFor(name, config.places);
+  if (named) return named;
+  const vendor = entryFor(name, config.hosts) ? undefined : parseVendorKeyName(name)?.vendor;
+  return [...((vendor && VENDOR_PLACES[vendor]) || OWN_PLACES)];
 }
 
 /** Layers the sources: an earlier file wins a name. */
@@ -173,6 +227,7 @@ export function planGate(
           name,
           value,
           hosts: to,
+          places: placesFor(name, config),
           site: vendor ?? (to[0] as string),
           keyId: keyId(value),
         });

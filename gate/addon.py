@@ -1,5 +1,6 @@
-# credvault key gate: mitmproxy addon. Swaps a sentinel for its real key on the key's hosts only.
-# fd 3 in: the map (JSON, read once). fd 4 out: one JSON line per sentinel seen. Values never go out.
+# credvault key gate: mitmproxy addon. Swaps a sentinel for its real key on the key's hosts only, and
+# there only in the header or query field that takes the key: a model asked to repeat its prompt has no key to say.
+# fd 3 in: the map (JSON, read once). fd 4 out: one JSON line per sentinel swapped or refused. Values never go out.
 # When the gate is gone nobody writes the audit: every request is refused and this process ends.
 import asyncio
 import ipaddress
@@ -18,7 +19,7 @@ BODY_MAX = 1 << 20
 with os.fdopen(3, "r") as f:
     _MAP = json.load(f)
 PORTS = {int(p): r for p, r in _MAP["ports"].items()}
-KEYS = _MAP["keys"]  # sentinel -> {role, name, value, hosts}
+KEYS = _MAP["keys"]  # sentinel -> {role, name, value, hosts, places}
 EVENTS = 4
 PARENT = os.getppid()
 _lost = False  # an event could not be written
@@ -112,7 +113,6 @@ def request(flow: http.HTTPFlow) -> None:
         found.update(SENTINEL.findall(v))
     for _, v in req.query.items(multi=True):
         found.update(SENTINEL.findall(v))
-    body = None
     if req.raw_content and len(req.raw_content) <= BODY_MAX:
         try:
             body = req.get_text(strict=False)
@@ -139,22 +139,22 @@ def request(flow: http.HTTPFlow) -> None:
             _deny(flow, why)
             return
 
-    # Every audit line is on its way before the first key is in the request.
+    # The key's own places that hold its sentinel. One anywhere else (a body, too) goes out as it is, worth nothing.
+    swaps = []
     for s in found:
         k = KEYS[s]
+        headers = {n for n, v in req.headers.items(multi=True) if s in v and n.lower() in k["places"]}
+        fields = {n for n, v in req.query.items(multi=True) if s in v and f"?{n}" in k["places"]}
+        if headers or fields:
+            swaps.append((s, k, headers, fields))
+
+    # Every audit line is on its way before the first key is in the request.
+    for _, k, _, _ in swaps:
         if not _emit(t="use", name=k["name"], key_role=k["role"], role=role, host=dialed, path=path):
             _deny(flow, "no audit line, no key")
             return
 
-    for s in found:
-        k = KEYS[s]
-        for name, v in list(req.headers.items(multi=True)):
-            if s in v:
-                req.headers.set_all(name, [x.replace(s, k["value"]) for x in req.headers.get_all(name)])
-        for name in list(req.query.keys()):
-            vals = req.query.get_all(name)
-            if any(s in x for x in vals):
-                req.query.set_all(name, [x.replace(s, k["value"]) for x in vals])
-        if body and s in body:
-            body = body.replace(s, k["value"])
-            req.set_text(body)
+    for s, k, headers, fields in swaps:
+        for part, names in ((req.headers, headers), (req.query, fields)):
+            for name in names:
+                part.set_all(name, [x.replace(s, k["value"]) for x in part.get_all(name)])

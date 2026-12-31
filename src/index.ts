@@ -79,6 +79,7 @@ export {
   SENTINEL,
   sentinel,
   VENDOR_HOSTS,
+  VENDOR_PLACES,
 } from "./gate/plan.js";
 export {
   auditLine,
