@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createServer as createTls, connect as tlsConnect } from "node:tls";
 import { describe, expect, it } from "vitest";
 import { owned } from "../../scripts/test-temp.js";
-import { memoryAudit } from "../audit.js";
+import { memoryAudit, type SecretAudit } from "../audit.js";
 import { gateConfigSchema, sentinel } from "./plan.js";
 import { gate } from "./run.js";
 
@@ -36,7 +36,64 @@ writeFileSync(arg(/^confdir=(.*)/) + "/mitmproxy-ca-cert.pem", "ca");
 require("node:net").createServer().listen(Number(arg(/^regular@127.0.0.1:(\\d+)/)), "127.0.0.1");
 `;
 
+/** Also reports one use on fd 4, and ends when the gate closes that pipe, as the addon does. */
+const FAKE_USE = `${FAKE}
+const { Socket } = require("node:net");
+const events = new Socket({ fd: 4 });
+events.on("end", () => process.exit(1)).on("error", () => process.exit(1)).resume();
+events.write(JSON.stringify({ t: "use", role: "w", key_role: "w", name: "EXA_API_KEY", host: "api.exa.ai", path: "/x" }) + "\\n");
+`;
+
+const gateWith = async (fake: string, audit: SecretAudit) => {
+  const root = mkdtempSync(join(tmpdir(), "gate-"));
+  const source = join(root, "source.env");
+  const mitmdump = join(root, "mitmdump");
+  writeFileSync(source, "EXA_API_KEY=made-up-key\n");
+  writeFileSync(mitmdump, fake, { mode: 0o755 });
+  const config = gateConfigSchema.parse({
+    dir: join(root, "gate"),
+    mitmdump,
+    audit: join(root, "audit.jsonl"),
+    sources: [source],
+    roles: { w: { port: await freePort(), keys: ["EXA_API_KEY"] } },
+  });
+  const g = await gate(config, { gateKey: KEY, audit, auditRetryMs: 20 });
+  owned(g.child);
+  return g;
+};
+
 describe("gate", () => {
+  it("writes an audit line again after a failed try", async () => {
+    const kept = memoryAudit();
+    let fails = 2;
+    const g = await gateWith(FAKE_USE, {
+      ...kept,
+      record: async (use) => {
+        if (fails-- > 0) throw new Error("disk full");
+        await kept.record(use);
+      },
+    });
+    expect(await until(() => kept.uses.length === 1)).toBe(true);
+    expect(g.child.exitCode).toBeNull();
+    g.stop();
+    await g.done;
+  });
+
+  it("ends when an audit line cannot be written", async () => {
+    let tries = 0;
+    const g = await gateWith(FAKE_USE, {
+      ...memoryAudit(),
+      record: async () => {
+        tries++;
+        throw new Error("disk full");
+      },
+    }).catch((err: Error) => err);
+    // it may end before the gate is fully up, which is a failed start
+    if (g instanceof Error) expect(g.message).toMatch(/exited before/);
+    else expect(await g.done).toBe(1);
+    expect(tries).toBe(3);
+  });
+
   it("starts with a relay when its folder is not there yet", async () => {
     const root = mkdtempSync(join(tmpdir(), "gate-"));
     const source = join(root, "source.env");

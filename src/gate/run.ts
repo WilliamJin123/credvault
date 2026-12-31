@@ -11,7 +11,8 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
-import { fileAudit, type SecretAudit } from "../audit.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileAudit, type SecretAudit, type SecretUse } from "../audit.js";
 import { keychainKey } from "../cipher.js";
 import { parseDotenv, toDotenv } from "../env-store.js";
 import {
@@ -28,6 +29,7 @@ import { usageLog, usagePath } from "./usage.js";
 /** Shipped beside dist: `<package>/gate/addon.py`. */
 const ADDON = new URL("../../gate/addon.py", import.meta.url).pathname;
 const CA_CERT = "mitmproxy-ca-cert.pem";
+const AUDIT_TRIES = 3;
 /** macOS's roots; Python and curl read `SSL_CERT_FILE` as the whole store, so the bundle adds the gate CA to them. */
 const SYSTEM_ROOTS = "/etc/ssl/cert.pem";
 
@@ -108,6 +110,8 @@ export interface GateOptions {
   /** Defaults to the config's Keychain item. */
   gateKey?: Buffer;
   audit?: SecretAudit;
+  /** Between two tries to write an audit line. */
+  auditRetryMs?: number;
   /** A refused sentinel: a canary. Default: one stderr line. */
   onDeny?: (e: GateEvent) => void;
 }
@@ -166,7 +170,28 @@ export async function gate(config: GateConfig, o: GateOptions = {}): Promise<Run
       console.error(
         `credvault gate: ALERT ${e.name ?? "unknown sentinel"} refused on ${e.host}${e.path} (role ${e.role}): ${e.why}`,
       ));
-  createInterface({ input: child.stdio[4] as Readable }).on("line", (line) => {
+  const events = child.stdio[4] as Readable;
+  // No audit line, no key: a line that cannot be written closes the event pipe, and mitmproxy then
+  // refuses every request and ends (addon.py). Only the keys sent while the tries ran go unrecorded.
+  const write = async (use: SecretUse) => {
+    for (let i = 1; ; i++) {
+      try {
+        return await audit.record(use);
+      } catch (err) {
+        const why = (err as Error).message;
+        console.error(`credvault gate: audit failed (${i} of ${AUDIT_TRIES}): ${why}`);
+        if (i < AUDIT_TRIES) await sleep(o.auditRetryMs ?? 500);
+        else {
+          console.error(
+            `credvault gate: ALERT no audit line for ${use.credential}: the gate stops`,
+          );
+          events.destroy();
+          return;
+        }
+      }
+    }
+  };
+  createInterface({ input: events }).on("line", (line) => {
     let e: GateEvent;
     try {
       e = JSON.parse(line) as GateEvent;
@@ -174,9 +199,7 @@ export async function gate(config: GateConfig, o: GateOptions = {}): Promise<Run
       return;
     }
     if (e.t === "deny") onDeny(e);
-    void audit
-      .record(auditLine(e, plan))
-      .catch((err) => console.error(`credvault gate: audit failed: ${(err as Error).message}`));
+    void write(auditLine(e, plan));
   });
 
   const done = new Promise<number>((resolve) => child.on("exit", (code) => resolve(code ?? 1)));

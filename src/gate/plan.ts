@@ -179,7 +179,8 @@ export function planGate(
         for (const h of to) hosts.add(h);
         entries.push({ name, value: s });
       } else if (matchesAny(name, r.plain)) {
-        if (hostsFor(name, config.hosts) && parseVendorKeyName(name))
+        // a name with hosts, a vendor's or the config's own, is a key
+        if (hostsFor(name, config.hosts))
           throw new Error(`role ${role}: ${name} is a key; list it in "keys", not "plain"`);
         entries.push({ name, value });
       }

@@ -82,6 +82,13 @@ describe("planGate", () => {
     expect(() =>
       bad({ w: { port: 4772, upstream: "http://127.0.0.1:1", plain: ["EXA_API_KEY"] } }),
     ).toThrow(/is a key/);
+    // a name of the config's own, with hosts, is a key too
+    expect(() =>
+      bad(
+        { w: { port: 4772, upstream: "http://127.0.0.1:1", plain: ["OTHER_SECRET"] } },
+        { OTHER_SECRET: ["other.example.com"] },
+      ),
+    ).toThrow(/OTHER_SECRET is a key/);
     expect(() =>
       bad({
         a: { port: 4772, upstream: "http://127.0.0.1:1" },
