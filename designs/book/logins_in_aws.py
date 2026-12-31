@@ -4,7 +4,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path.home() / '.agents/skills/excalidraw-skill/scripts'))
-from board import arrow, box, choice, done, dot, head, mark, patterns, shape, table, text, top
+from board import arrow, box, choice, done, dot, edges, head, mark, patterns, shape, table, text, top
 
 here = 'Architecture/Credvault/Logins in AWS'
 top(here, 'credvault: logins in AWS', 'All my logins are one file in S3. What does AWS do for them, who may open that file, and what is the way back from a bad day? How a save works is on "One login edit". A black dot is a pattern.')
@@ -128,6 +128,12 @@ P = [('Deny wins', 'The bucket says no to all but two callers. A right given\nso
  ('Short-lived keys', 'A key that ends in 15 min is worth little to a thief, and\nnobody must remember to change it.', 'aws login'),
  ('A role that reads its tag', 'One role for all owners. The session carries a name, and\nthe rule has that name in its path.', 'aws:PrincipalTag/owner, owners.tf')]
 Y = patterns(Y + 80, P) + 20
-head(Y, '8. Ask yourself', 'The answers are at the end of Tables.')
-text(0, Y + 90, '1. A site was hacked, and I changed its password. Where is the old one still, and is that bad?\n2. A new program has administrator rights and writes an empty file. What stops it?\n3. Why is "one file for all" fine here, and wrong for a shop with a million users?', 22)
+head(Y, '8. Edge case breakdown')
+edges(Y + 80, [
+ ('A site was hacked, and I changed its password. Where is the old one still, and is that bad?',
+  'In the history of its login, up to 100 states, in the old files of the last 30 days, and in the sealed copy here. That is fine: the site does not take it any more. It is bad only if another site has the same one.'),
+ ('A new program has administrator rights and writes an empty file. What stops it?',
+  'The bucket asks who it is: only two callers may write. As me, it must also name the file it replaces. The guard against a small file is in our program, not in S3, so a program of its own gets past that. Then: rollback, for 30 days.'),
+ ('Why is "one file for all" fine here, and wrong for a shop with a million users?',
+  'Here one person saves up to 28 times a day, and all of it is 60 KB. A million users save all the time, and each save would wait for all others and send everything. They need a row each.')])
 done()

@@ -4,7 +4,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path.home() / '.agents/skills/excalidraw-skill/scripts'))
-from board import answers, choices, done, head, table, top
+from board import choices, done, head, table, top
 
 here = 'Architecture/Credvault/Tables'
 top(here, 'credvault: tables', 'To look things up. The pictures are on the other pages.')
@@ -90,7 +90,7 @@ a = choices(Y + 70, [
 
 Y = a
 head(Y, 'Weak today', 'What I would work on next.')
-a = table(0, Y + 100, [620, 1300], [
+table(0, Y + 100, [620, 1300], [
  ('The real keys are in env files', 'Plain text on this disk. Weaver runs in a sandbox that closes them. Every other program of mine can read them'),
  ('The sandbox names what is closed', 'A secret in a new folder is open to Weaver until I add it. To name what is open instead is safer, and more work'),
  ('Nothing sends the log by itself', 'S3 is back, and a change still waits until the next save. A timer would do it'),
@@ -98,17 +98,4 @@ a = table(0, Y + 100, [620, 1300], [
  ('One .env, two writers', 'That file has no lock. The later writer can drop the line of the other'),
  ('The last hash stays on this Mac', 'Lines cut off the end do not show. One hash a day in S3 would show it')], ('what', 'why it matters'))
 
-answers(a + 60,
- ('One login edit', [
-  ('The answer was lost', 'No. The edit has an id that was made once. The history in S3 has that id, so the next save drops the edit. After 100 later states of that login the id can be gone. Then it is always a clash, also when the field is back at its old value, so there is no second write.'),
-  ('S3 is down for an hour', 'A machine that never had the logins: it has no copy, so its reads fail. All others read their copy with their own changes on top. When S3 is back, the next save takes the changes along.'),
-  ('Ten times the saves', 'Nothing: 280 a day is few. At about one save a second, or 5 MB, all savers race for the one object. Then the logins move to rows with a conditional write, as in DynamoDB.')]),
- ('Values, the key gate, the audit', [
-  ('Two machines, one token', 'Both writes land, and SSM keeps the later one. Its writer gets version 9 where it expected 8, and is told: WriteRaced. The other machine still reads its own copy. Its token is in the SSM history too. To stop it, not only find it, the store must know "write if unchanged".'),
-  ('A chain and its writer', 'The hash needs no secret. Whoever can write the file can change a line and make every later hash again. Only a hash that is kept in another place shows it.'),
-  ('The gate dies', 'Its proxy ends with it, so every call of Weaver fails. No call goes around it, and with a stand-in it would be refused. launchd starts the gate again, with the same stand-ins.')]),
- ('Logins in AWS', [
-  ('The old password after a hack', 'In the history of its login, up to 100 states, in the old files of the last 30 days, and in the sealed copy here. That is fine: the site does not take it any more. It is bad only if another site has the same one.'),
-  ('An administrator writes an empty file', 'The bucket asks who it is: only two callers may write. As me, it must also name the file it replaces. The guard against a small file is in our program, not in S3, so a program of its own gets past that. Then: rollback, for 30 days.'),
-  ('One file, and a million users', 'Here one person saves up to 28 times a day, and all of it is 60 KB. A million users save all the time, and each save would wait for all others and send everything. They need a row each.')]))
 done()

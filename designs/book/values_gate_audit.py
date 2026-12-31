@@ -4,7 +4,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path.home() / '.agents/skills/excalidraw-skill/scripts'))
-from board import arrow, box, choice, done, dot, entity, head, mark, patterns, table, text, top
+from board import arrow, box, choice, done, dot, edges, entity, head, mark, patterns, table, text, top
 
 here = 'Architecture/Credvault/Values, the key gate, the audit'
 top(here, 'credvault: values, the key gate, the audit', 'Three smaller parts. Each one has a trap: a store with no "write if unchanged", a request that lies about its host, a file with many writers.')
@@ -78,6 +78,12 @@ P = [('Check after the write', 'No "write if unchanged"? Write, and compare the 
  ('Hash chain', 'Each line vouches for all lines before it.', 'chain.ts'),
  ('Short lock on a file', 'Held for one append. After 10 s with no sign of life it\nmay be taken over. A bad takeover costs a break that\nshows, not a password.', 'file-write.ts')]
 Y = patterns(Y + 80, P) + 20
-head(Y, '5. Ask yourself', 'The answers are at the end of Tables.')
-text(0, Y + 90, '1. Two machines renew one token at the same moment. What happens?\n2. Why is a hash chain not proof against its own writer?\n3. The key gate dies. What does Weaver see?', 22)
+head(Y, '5. Edge case breakdown')
+edges(Y + 80, [
+ ('Two machines renew one token at the same moment. What happens?',
+  'Both writes land, and SSM keeps the later one. Its writer gets version 9 where it expected 8, and is told: WriteRaced. The other machine still reads its own copy. Its token is in the SSM history too. To stop it, not only find it, the store must know "write if unchanged".'),
+ ('Why is a hash chain not proof against its own writer?',
+  'The hash needs no secret. Whoever can write the file can change a line and make every later hash again. Only a hash that is kept in another place shows it.'),
+ ('The key gate dies. What does Weaver see?',
+  'Its proxy ends with it, so every call of Weaver fails. No call goes around it, and with a stand-in it would be refused. launchd starts the gate again, with the same stand-ins.')])
 done()

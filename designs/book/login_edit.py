@@ -4,7 +4,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path.home() / '.agents/skills/excalidraw-skill/scripts'))
-from board import arrow, box, choice, done, dot, entity, head, mark, patterns, shape, table, text, top
+from board import arrow, box, choice, done, dot, edges, entity, head, mark, patterns, shape, table, text, top
 
 here = 'Architecture/Credvault/One login edit'
 top(here, 'credvault: one login edit', 'A changed password on this Mac, and another change on another Mac, in the same minute. Neither may be lost. A black dot is a pattern, listed at the end.')
@@ -72,6 +72,12 @@ P = [('Write-ahead log', 'The change is on disk before anything leaves. A crash\
  ('Optimistic concurrency', 'No lock. If-Match fails when somebody was first: read,\nmerge and try again.', 'save(), vault.ts'),
  ('Compare and swap on files', 'The name of the next number is the lock, and it lasts\nfor one system call.', 'login-file.ts')]
 Y = patterns(Y + 80, P) + 20
-head(Y, '5. Ask yourself', 'The answers are at the end of Tables.')
-text(0, Y + 90, '1. The PUT landed, but the answer was lost. Is the change made twice?\n2. S3 is down for an hour. Who feels it first?\n3. Ten times the saves: what breaks?', 22)
+head(Y, '5. Edge case breakdown')
+edges(Y + 80, [
+ ('The PUT landed, but the answer was lost. Is the change made twice?',
+  'No. The edit has an id that was made once. The history in S3 has that id, so the next save drops the edit. After 100 later states of that login the id can be gone. Then it is always a clash, also when the field is back at its old value, so there is no second write.'),
+ ('S3 is down for an hour. Who feels it first?',
+  'A machine that never had the logins: it has no copy, so its reads fail. All others read their copy with their own changes on top. When S3 is back, the next save takes the changes along.'),
+ ('Ten times the saves: what breaks?',
+  'Nothing: 280 a day is few. At about one save a second, or 5 MB, all savers race for the one object. Then the logins move to rows with a conditional write, as in DynamoDB.')])
 done()
