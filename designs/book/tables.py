@@ -61,7 +61,7 @@ b = table(1340, Y + 100, [430, 200, 600], [
  ('file lock: wait, stale', '20 s, 10 s', 'For the audit and the small files'),
  ('SSM is too busy: tries', '9', 'From 0.2 s, doubled: 51 s in all'),
  ('one SSM listing serves', '5 s', 'Calls that come one after another'),
- ('largest body the gate reads', '1 MB', 'A stand-in in a larger one is not swapped'),
+ ('largest body the gate reads', '1 MB', 'No key goes in there. A wrong stand-in: 403'),
  ('alert for saves', '100 in 1 h', 'A loop shows here first'),
  ('gate start', '30 s', 'For its certificate, and for each port')], ('value, gate, audit', 'now', 'what it does'))
 
@@ -86,12 +86,13 @@ a = choices(Y + 70, [
  ('What is the truth for an API key?', 'one row per key. The env names are made from it', 'owner, purpose, status and history', 'somebody must run the step that makes the names', ['only env names: no owner, no history', 'a gateway that holds all keys: only for LLMs'], 'two processes often add keys at once: the purpose check is not atomic (my view)'),
  ('How are the logins on this disk sealed?', 'AES-256-GCM, with the key in the Keychain', 'works offline. A program that reads files gets noise', 'only on a Mac', ['every login in the Keychain: slow, one item per field', 'a password manager: a session to unlock, a call per read'], 'a machine that is not a Mac must write logins (my view)'),
  ('How are owners kept apart?', 'one AWS role, and a tag on the session', 'a new owner needs no new role', 'the limit is in the AWS policy, not in this code', 'a role for each owner: work for each one', 'one owner must not see the names of another (my view)'),
- ('Which keys take turns?', 'all of them, but not a key with an env name and no purpose', 'no extra field', 'the rule is hidden: add a purpose, and the key joins', ['a field "ring: false": one more field to forget', 'copy the tokens as pool keys: two copies drift'])])
+ ('One vendor, several keys. Which ones are on the list to use?', 'each key with a purpose, or with no env name. A purpose puts it first for that job', 'no extra field', 'the rule is hidden: add a purpose, and the key joins', ['a field "do not share": one more field to forget', 'a second copy of the key for sharing: two copies drift'])])
 
 Y = a
 head(Y, 'Weak today', 'What I would work on next.')
 a = table(0, Y + 100, [620, 1300], [
- ('The real keys are in env files', 'Weaver cannot read them, but they are plain text on this disk, and the gate reads them once at start'),
+ ('The real keys are in env files', 'Plain text on this disk. Weaver runs in a sandbox that closes them. Every other program of mine can read them'),
+ ('The sandbox names what is closed', 'A secret in a new folder is open to Weaver until I add it. To name what is open instead is safer, and more work'),
  ('Nothing sends the log by itself', 'S3 is back, and a change still waits until the next save. A timer would do it'),
  ('A value from another machine', 'The copy here wins on each read, so a token renewed elsewhere is not seen while an old one is here'),
  ('One .env, two writers', 'That file has no lock. The later writer can drop the line of the other'),
@@ -101,7 +102,7 @@ answers(a + 60,
  ('One login edit', [
   ('The answer was lost', 'No. The edit has an id that was made once. The history in S3 has that id, so the next save drops the edit. After 100 later states of that login the id is gone: then it is a clash, and still not a second write.'),
   ('S3 is down for an hour', 'A machine that never had the logins: it has no copy, so its reads fail. All others read their copy with their own changes on top. When S3 is back, the next save takes the changes along.'),
-  ('Ten times the saves', 'Nothing: 110 a day is few. At about one save a second, or 5 MB, all savers race for the one object. Then the logins move to rows with a conditional write, as in DynamoDB.')]),
+  ('Ten times the saves', 'Nothing: 280 a day is few. At about one save a second, or 5 MB, all savers race for the one object. Then the logins move to rows with a conditional write, as in DynamoDB.')]),
  ('Values, the key gate, the audit', [
   ('Two machines, one token', 'Both writes land, and SSM keeps the later one. Its writer gets version 9 where it expected 8, and is told: WriteRaced. The other machine still reads its own copy. Its token is in the SSM history too. To stop it, not only find it, the store must know "write if unchanged".'),
   ('A chain and its writer', 'The hash needs no secret. Whoever can write the file can change a line and make every later hash again. Only a hash that is kept in another place shows it.'),

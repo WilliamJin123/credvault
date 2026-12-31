@@ -42,6 +42,7 @@ arrow('idp', 'bp', 'yes'); arrow('bp', 'obj', 'no "no"')
 C = max(b, b2, B + 460) + 30
 cr = table(0, C, [560, 1180], [
  ('a program with the S3 key of this Mac reads it', 'No, two times. And that key is a plain file on this disk, so this matters'),
+ ('a bad page steers Weaver', 'No: its sandbox closes my AWS sign-in. Until December 31 it did not, and this page found that'),
  ('a new user, made administrator', 'No: the bucket names two callers. But they could change that list. It stops mistakes, not an attack'),
  ('my own script writes with no condition', 'No. The rule is in the bucket, so no bug in a program goes around it'),
  ('I press "delete" in the AWS console', 'No. Only the clock of the bucket removes things: old files after 30 days')], ('who tries', 'what happens'))

@@ -24,13 +24,13 @@ ce = table(1120, A + 26, [300, 330], [
  ('A writes. SSM says 9', ''),
  ('9 is not 8: WriteRaced', '')], ('A', 'B'))
 text(1120, ce + 20, 'Found, not stopped. A person or the app\ndecides which token is the good one.', 18)
-ya = choice('A', 1860, A - 20, 'How is an update kept safe?', 'write, then look at the version number', 'no second store', 'it finds a lost race, after it happened', ['a version row in DynamoDB: two stores to keep in step', 'a lock: a dead holder blocks every writer'], 'WriteRaced shows up, or two machines renew one token on a schedule', width=640)
+ya = choice('A', 1860, A - 20, 'How is an update kept safe?', 'write, then look at the version number', 'no second store', 'it finds a lost race, after it happened', ['the value in S3 with If-Match, as the logins: no race, but each program that reads SSM must move', 'a version row in DynamoDB: two stores to keep in step', 'a lock with an end time: each writer needs its store, and a slow holder can still write late'], 'WriteRaced shows up, or two machines renew one token on a schedule', width=640)
 
 # 2. gate
 Y = max(b1, A + 400, ce + 90, ya) + 70
 head(Y, '2. The key gate: one request', 'Weaver reads web pages, so a page can give it orders. It holds a stand-in, and the real key joins the request after it has left Weaver.')
 B = Y + 130
-S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'first the audit line. It\nfails? 403. Then the real\nvalue, for each stand-in'), ('q5', 'the vendor', 'sees a normal request')]
+S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'first the audit line. It\nfails? 403. Then the key, only\nin the header or field where\nthis vendor takes it'), ('q5', 'the vendor', 'sees a normal request')]
 for i, (k, t, d) in enumerate(S):
     box(k, i * 425, B, t, d, width=345, height=185)
     if i: arrow(S[i - 1][0], k)
@@ -38,7 +38,7 @@ dot(2, 315, B - 24); dot(3, 1165, B - 24); mark('B', 1251, B - 24)
 box('no', 850, B + 260, '403', 'nothing is sent. An audit\nline and an alert', width=345, height=120); arrow('q3', 'no', 'one no')
 box('yes', 1275, B + 260, 'audit', 'one line: key, role, host,\npath. Never the value', width=345, height=120); arrow('q4', 'yes')
 text(0, B + 250, 'The stand-in is made from the role and the name\nof the key, with a secret of the gate. A new start\ngives the same stand-in, and one role can not\nguess that of another.', 18)
-yb = choice('B', 2160, B, 'Where does the swap happen?', 'in a proxy on this Mac, that opens HTTPS for 13 hosts', 'works for each client, and each header that holds the key as plain text', 'the program must trust one more certificate', ['a gateway address: some clients cannot change theirs', 'a sandbox around each program: on a Mac, one cannot run in another'], 'vendors pin certificates, or want signed requests (my view)', width=640)
+yb = choice('B', 2160, B, 'Where does the swap happen?', 'in a proxy on this Mac, that opens HTTPS for 13 hosts', 'works for each client, and each header that holds the key as plain text', 'the program must trust one more certificate', ['a gateway address: some clients cannot change theirs', 'a sandbox that swaps the key: on a Mac, one cannot run in another, and Weaver is in one'], 'vendors pin certificates, or want signed requests (my view)', width=640)
 C = max(B + 430, yb + 30)
 text(0, C, 'What a bad page can try', 24)
 cr = table(0, C + 46, [560, 720], [
@@ -46,9 +46,11 @@ cr = table(0, C + 46, [560, 720], [
  ('use plain HTTP and lie in the Host header', '403. Before 0.21.1 it got the real key'),
  ('use the stand-in from another program', '403 on its own port. On the port of Weaver it works'),
  ('ask for an address inside this network', 'refused: only public addresses, and the checked one is dialed'),
+ ('ask the right vendor to repeat the stand-in', 'the stand-in. Before 0.24.0 the real key came back'),
+ ('open the env files, or my AWS sign-in', 'refused by the sandbox that Weaver runs in'),
  ('spend much money at the right vendor', 'works. The gate does not count. The vendor\'s limit must')], ('it tries', 'it gets'))
-text(1440, C, 'The bug that this page found', 24)
-text(1440, C + 46, 'The gate asked the request for its host. The answer comes\nfrom the Host header, and the client writes that. Over HTTPS\nthe certificate would stop a wrong server. Over plain HTTP\nnothing did: a request to any server, with "Host: api.exa.ai"\nin it, got the key. Now the gate looks at the address that it\ndials.\nThe rule: decide on what you do, not on what you are told.', 18)
+text(1440, C, 'Three holes that this page found', 24)
+text(1440, C + 46, '1. The gate read the host from the Host header, and the client\nwrites that. Over plain HTTP, any server with "Host: api.exa.ai"\ngot the key. Now it looks at the address that it dials.\n2. It put the key wherever the stand-in was, a prompt too. A\nmodel that was asked to repeat it gave the key back. Now only in\nthe one place where the vendor takes it.\n3. The sandbox closed the env files, but not my AWS sign-in,\nand that opens every login. Now it closes each folder with a\nsecret.\nThe rule: name what is allowed. A list of what is bad has holes.', 18)
 
 # 3. audit
 Y = max(cr, C + 260) + 70
