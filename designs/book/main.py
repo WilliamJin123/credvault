@@ -11,7 +11,7 @@ T = top(here, 'credvault: logins and keys that programs use and nobody reads', '
  ('It must', '1. give a login, also when S3 is down\n2. take a change, and send it later if it must\n3. keep API keys and tokens, with their end dates\n4. go back to an older login, or an older file\n5. let a program use a key that it cannot read'),
  ('It must hold', '- a change is on this disk before it is sent\n- S3 is written only over the copy that was read\n- a change of several logins lands whole, or not\n- no save touches a login that no change names\n- a listing shows names, never a secret'),
  ('Entities', 'Login      one account: password, codes, passkeys\nLogin file all logins and their history\nEdit       a change: what was, what is now\nValue      a named secret, in SSM\nKey        an API key: owner, purpose, status\nUse        one line for each use of a secret'),
- ('Load', 'about 850 logins, one file of 57 KB\n3 to 11 saves a day\nabout 130 uses of a secret a day\n51 keys on 13 hosts behind the gate\na check with S3: 72 ms')) + 60
+ ('Load', 'about 850 logins, one file, 57 KB packed\n3 to 11 saves a day\nabout 130 uses of a secret a day\n51 keys on 13 hosts behind the gate\na check with S3: 72 ms')) + 60
 
 shape('mac', 'zone', 0, T, 'This Mac', width=2560, height=1150)
 shape('out', 'zone', 2700, T, 'AWS, and the vendors', width=440, height=1150)
@@ -27,7 +27,7 @@ end = promises('lib', 640, W, 'What the library does', 'Functions, not a service
 arrow('app', 'lib')
 shape('dir', 'folder', 1920, W + 60, 'sealed folder'); arrow('get', 'dir'); arrow('put', 'dir')
 text(1880, W + 190, 'All logins, and the changes\nthat wait. The key to open it\nis in the Mac\'s Keychain.', 18); mark('B', 2060, W + 40)
-shape('s3', 'bucket', 2850, W + 60, 'one S3 object'); arrow('dir', 's3', both=True); text(2110, W + 60, 'Written only if nobody\nelse changed it.', 18); mark('A', 2970, W + 40)
+shape('s3', 'bucket', 2850, W + 60, 'one S3 object'); arrow('dir', 's3', both=True); text(2290, W + 48, 'S3 is written only if\nnobody else changed it.', 18); mark('A', 2970, W + 40)
 text(2740, W + 240, 'The logins and their\nhistory, 57 KB.', 18)
 shape('ssm', 'lock', 2860, W + 330, 'AWS SSM'); arrow('val', 'ssm'); mark('D', 2950, W + 310)
 text(2740, W + 480, 'Keys and tokens, one\nvalue for each name.', 18)
@@ -40,15 +40,15 @@ shape('wv', 'agent', 90, G + 110, 'Weaver'); shape('stand', 'key', 440, G + 110,
 arrow('wv', 'stand'); arrow('stand', 'g', 'every request'); arrow('g', 'swap', 'yes'); arrow('swap', 'ven', 'HTTPS'); mark('C', 416, G + 90)
 shape('no', 'bell', 1262, G + 280, '403, alert'); arrow('g', 'no', via=(1090, G + 170))
 text(50, G + 260, 'A model that reads web pages.\nA page could tell it to send its\nkeys away.', 18); text(400, G + 260, 'wsk_... in place of the\nkey. Worth nothing\noff this Mac.', 18)
-text(740, G + 240, 'This stand-in, this program,\nthis host, and HTTPS.\nA no: nothing is sent.', 18)
+text(740, G + 240, 'This stand-in, this port,\nthis host, and HTTPS.\nA no: nothing is sent.', 18)
 text(1560, G + 260, 'The gate holds the keys in memory. It opens the\nencrypted traffic only for 13 hosts of vendors, so\nthe program must trust its certificate.', 18)
-shape('src', 'code', 1300, G - 90, 'env files'); arrow('src', 'swap')
+shape('src', 'code', 1300, G - 90, 'env files'); arrow('src', 'swap'); text(1420, G - 70, 'Two files on this disk,\nfilled by a person or a script.', 18)
 
 y = T + 1210
 text(0, y, 'Choices', 32)
 choices(y + 70, [
  ('Where do the logins live?', 'one S3 object with all logins and their history', 'one write lands a change of several logins, whole', 'each save sends the whole file, and one bad write could hurt every login: so a last check before it', ['rows in SSM: a save can stop half way', 'one object for each login: a rename touches two', 'DynamoDB: a new system, with no gain at 850'], 'the file passes 5 MB, or a save each second'),
- ('Two machines change one login. Who wins?', 'merge by field. The same field twice: a person decides', 'no password is lost in silence', 'a clash waits for a person, and later changes of that site wait too', 'the last writer wins: it loses a password (my view)', 'clashes are common (my view)'),
- ('How is a key kept out of a program?', 'a stand-in in the program, a proxy that swaps it', 'any client, any header with the key as plain text, no address to change', 'a Python proxy, and its certificate. It does not stop spending on the right vendor', ['a gateway address: each client must be told', 'a sandbox around each program: cannot nest'], 'vendors want signed requests (my view)'),
+ ('Two machines change one login. Who wins?', 'merge by field. The same field twice: a person decides', 'no password is lost in silence', 'a clash waits for a person, and later changes of that site wait too', 'the last writer wins: it loses a password (my view)', 'a clash every week: then one change of a login at a time (my view)'),
+ ('How is a key kept out of a program?', 'a stand-in in the program, a proxy that swaps it', 'any client, any header with the key as plain text, no address to change', 'a Python proxy, and its certificate. It does not stop spending on the right vendor', ['a gateway address: some clients cannot change theirs', 'a sandbox around each program: on a Mac, one cannot run in another'], 'vendors want signed requests (my view)'),
  ('May a write replace another value?', 'not unless the caller says "replace"', 'one rule, in one place', 'each caller that means it must say so', ['a check in each tool: the next tool forgets', 'only add, never replace: each reader must learn it'])])
 done()
