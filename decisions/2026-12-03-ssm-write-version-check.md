@@ -7,7 +7,7 @@ replaces: []
 replaced_by: []
 extends: [2026-11-05-store-refuses-overwrite]
 covers: [src/env-store.ts]
-verified: be9257a
+verified: e80b185
 sources: [William 2026-12-03 ("credvault writers, that is definitely an issue; an optimistic lock with the inline where check")]
 ---
 ## Problem
@@ -22,7 +22,7 @@ sources: [William 2026-12-03 ("credvault writers, that is definitely an issue; a
 
 ## Choice
 
-A. Writes are rare and few; no value is lost, since history keeps it, and `WriteRaced` names the versions to compare. The version read skips the KMS decrypt; the value is read only when the guard needs it and the cached copy is older. `syncedEnvStore` judges both stores, then sends the shared put with the caller's own `replace` or none, so the shared store judges again.
+A. Writes are rare and few; no value is lost, since history keeps it, and `WriteRaced` names the versions to compare. The version read skips the KMS decrypt; the value is read only when the guard needs it and the cached copy is older. `syncedEnvStore` judges both stores, then sends the shared put with the caller's `replace`, one a waiting put of this value gave, or none, so the shared store judges again.
 
 ## When to switch
 
