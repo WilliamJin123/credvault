@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+# Devboard page "Architecture/Credvault/Values, the key gate, the audit": a value written twice, a key used by a program that cannot read it, and a record that shows an edit
+# redraw: ~/.agents/skills/excalidraw-skill/scripts/redraw.sh designs/book/values_gate_audit.py "Architecture/Credvault/Values, the key gate, the audit"
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path.home() / '.agents/skills/excalidraw-skill/scripts'))
+from board import arrow, box, choice, done, dot, entity, head, patterns, table, text, top
+
+here = 'Architecture/Credvault/Values, the key gate, the audit'
+top(here, 'credvault: values, the key gate, the audit', 'Three smaller parts. Each one has a trap: a store with no "write if unchanged", a request that lies about its host, a file with many writers.')
+
+# 1. SSM
+Y = 150
+head(Y, '1. A value in SSM: writing over another one', 'SSM has no "write only if it is still version 7". So a create is safe, and an update can only be checked after it.')
+A = Y + 150
+entity('V', 0, A, 'Value, in SSM', 'name: EXA_API_KEY', 'value', 'version: counts up by 1', 'expires', width=360)
+entity('K', 0, A + 200, 'Key, one row', 'address: exa@weaver', 'owner, purposes', 'env: its names in env files', 'status: live, spent, revoked', width=360)
+r1, b1 = box('put', 460, A - 20, 'put(name, value)', 'v = the version now, 0 if none\nanother value is there, and the caller did\n  not say "replace"?  refuse: WouldReplace\nv = 0:  create. SSM lets one caller win.\n        The other one judges again\nv > 0:  write over it. SSM answers a version\n        not v + 1?  WriteRaced: somebody\n        wrote between. Mine is on top now,\n        theirs is in the SSM history', width=580); dot(1, r1 - 30, A - 44)
+text(1120, A - 20, 'Two machines renew one token', 24)
+ce = table(1120, A + 26, [300, 330], [
+ ('A reads version 7', ''),
+ ('', 'B reads version 7'),
+ ('', 'B writes. SSM says 8'),
+ ('A writes. SSM says 9', ''),
+ ('9 is not 8: WriteRaced', '')], ('A', 'B'))
+text(1120, ce + 20, 'Found, not stopped. A person or the app\ndecides which token is the good one.', 18)
+ya = choice('A', 1860, A - 20, 'How is an update kept safe?', 'write, then look at the version number', 'no second store', 'it finds a lost race, after it happened', ['a version row in DynamoDB: two stores to keep in step', 'a lock: a dead holder blocks every writer'], 'WriteRaced shows up, or two machines renew one token on a schedule', width=640)
+
+# 2. gate
+Y = max(b1, A + 400, ce + 90, ya) + 70
+head(Y, '2. The key gate: one request', 'Weaver reads web pages, so a page can give it orders. It holds a stand-in, and the real key joins the request after it has left Weaver.')
+B = Y + 130
+S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'the real value in place\nof the stand-in, in all\nplaces it was found'), ('q5', 'the vendor', 'sees a normal request')]
+for i, (k, t, d) in enumerate(S):
+    box(k, i * 425, B, t, d, width=345, height=185)
+    if i: arrow(S[i - 1][0], k)
+dot(2, 315, B - 24); dot(3, 1165, B - 24)
+box('no', 850, B + 260, '403', 'nothing is sent. An audit\nline and an alert', width=345, height=120); arrow('q3', 'no', 'one no')
+box('yes', 1275, B + 260, 'audit', 'one line: key, role, host,\npath. Never the value', width=345, height=120); arrow('q4', 'yes')
+text(0, B + 250, 'The stand-in is made from the role and the name\nof the key, with a secret of the gate. A new start\ngives the same stand-in, and one role can not\nguess that of another.', 18)
+yb = choice('B', 2160, B, 'Where does the swap happen?', 'in a proxy on this Mac, that opens HTTPS for 13 hosts', 'works for each client and each header', 'the program must trust one more certificate', ['a gateway address: each client must be told', 'a sandbox for each program: they cannot nest'], 'vendors pin certificates, or want signed requests (my view)', width=640)
+C = max(B + 430, yb + 30)
+text(0, C, 'What a bad page can try', 24)
+cr = table(0, C + 46, [560, 720], [
+ ('send the stand-in to its own server', '403. That host is not a vendor of this key'),
+ ('use plain HTTP and lie in the Host header', '403. Before 0.21.1 it got the real key'),
+ ('use the stand-in from another program', '403. It comes in on another port'),
+ ('ask for an address inside this network', 'refused: only public addresses, and the checked one is dialed'),
+ ('spend much money at the right vendor', 'works. The gate does not count. The vendor\'s limit must')], ('it tries', 'it gets'))
+text(1440, C, 'The bug that this page found', 24)
+text(1440, C + 46, 'The gate asked the request for its host. The answer comes\nfrom the Host header, and the client writes that. Over HTTPS\nthe certificate would stop a wrong server. Over plain HTTP\nnothing did: any server that says "Host: api.exa.ai" got the\nkey. Now the gate looks at the address that it dials.\nThe rule: decide on what you do, not on what you are told.', 18)
+
+# 3. audit
+Y = max(cr, C + 260) + 70
+head(Y, '3. The audit: a change in the past must show', 'Each line carries the hash of the line before. Change a line, and its hash is wrong. Repair that hash, and the next line is wrong.')
+D = Y + 140
+for i, (n, p, h) in enumerate((('use 1', '""', 'a1'), ('use 2', 'a1', 'b7'), ('use 3', 'b7', 'c4'))):
+    box(f'h{i}', i * 290, D, n, f'prev  {p}\nhash  {h}', width=210, height=120)
+    if i: arrow(f'h{i-1}', f'h{i}')
+dot(4, 180, D - 24)
+text(0, D + 150, 'hash = SHA-256 of prev and all fields of the line.\nNo secret in it: anybody can make a whole new chain.', 18)
+r3, b3 = box('ap', 900, D - 20, 'append(line), several processes', 'take the lock of the file\nthe size is not the one I left?\n        read the last hash again\na half line at the end? start a new line\nwrite prev and hash, let go of the lock', width=560); dot(5, r3 - 30, D - 44)
+text(900, b3 + 16, 'Before 0.22.0 each process kept its own last hash.\nautobrowse\'s file has 1,089 breaks in 9,689 lines\nfrom that. They stay, and are not attacks.', 18)
+text(1540, D - 20, 'What does the check see?', 24)
+ct = table(1540, D + 26, [390, 200], [
+ ('a line changed', 'yes'), ('a line taken out, or moved', 'yes'), ('a half line after a crash', 'yes'),
+ ('lines cut off the end', 'no'), ('the whole chain made again', 'no')], ('done to the file', 'it shows'))
+text(1540, ct + 16, 'It counts the breaks, and says from which\nline the chain holds. So an old break does\nnot hide a new one.', 18)
+yc = choice('C', 2220, D - 20, 'How does an edit show?', 'a hash chain, and logins that are traps', 'no key to keep', 'somebody who can write the file can make a new chain', 'a signature on each line: the one who reads holds the key that signs', 'the file must stand against its own writer: then send the last hash off this Mac (my view)', width=600)
+
+Y = max(b3 + 90, ct + 90, yc, D + 260) + 60
+head(Y, '4. Patterns')
+P = [('Check after the write', 'No "write if unchanged"? Write, and compare the version\nthat comes back. You learn of the race.', 'env-store.ts'),
+ ('Surrogate credential', 'The program holds a word that means the key in one\nplace only. Stolen, it is worth nothing.', 'gate/plan.ts, addon.py'),
+ ('Check what you use', 'Name and address are checked, and the checked address\nis the one dialed. A second lookup could differ.', 'addon.py'),
+ ('Hash chain', 'Each line vouches for all lines before it.', 'chain.ts'),
+ ('Short lock on a file', 'Held for one append. A lock older than 10 s may be\ntaken over.', 'file-write.ts')]
+Y = patterns(Y + 80, P) + 20
+head(Y, '5. Ask yourself', 'The answers are at the end of Tables.')
+text(0, Y + 90, '1. Two machines renew one token at the same moment. What happens?\n2. Why is a hash chain not proof against its own writer?\n3. The key gate dies. What does Weaver see?', 22)
+done()
