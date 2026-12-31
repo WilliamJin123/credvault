@@ -78,7 +78,7 @@ b = table(1340, Y + 70, [480, 740], [
  ('The Keychain is locked', 'An error. Never a new key'),
  ('SSM refuses a value', 'It waits here, with its "replace", and the call fails'),
  ('mitmproxy dies, or the gate', 'The other one ends within 1 s. launchd starts them again'),
- ('The audit cannot be written', 'Library: an error. Gate: nothing is sent')], ('what', 'then'))
+ ('The audit cannot be written', 'Library: an error. Gate: 3 tries, then it stops')], ('what', 'then'))
 
 Y = max(a, b) + 60
 head(Y, 'More choices')
