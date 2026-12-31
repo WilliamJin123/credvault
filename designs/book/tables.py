@@ -76,8 +76,8 @@ a = table(0, Y + 70, [480, 740], [
 b = table(1340, Y + 70, [480, 740], [
  ('The newest local file is damaged', 'An error that names it. Nothing is skipped'),
  ('The Keychain is locked', 'An error. Never a new key'),
- ('SSM refuses a value', 'It is here, marked "only here", and the call fails'),
- ('mitmproxy dies', 'The gate ends with it. launchd starts it again'),
+ ('SSM refuses a value', 'It waits here, with its "replace", and the call fails'),
+ ('mitmproxy dies, or the gate', 'The other one ends within 1 s. launchd starts them again'),
  ('The audit cannot be written', 'Library: an error. Gate: nothing is sent')], ('what', 'then'))
 
 Y = max(a, b) + 60

@@ -15,7 +15,7 @@ head(Y, '1. A value in SSM: writing over another one', 'SSM has no "write only i
 A = Y + 150
 entity('V', 0, A, 'Value, in SSM', 'name: EXA_API_KEY', 'value', 'version: counts up by 1', 'expires', width=360)
 entity('K', 0, A + 200, 'Key, one row', 'address: exa@weaver', 'owner, purposes', 'env: its names in env files', 'status: live, spent, revoked', width=360)
-r1, b1 = box('put', 460, A - 20, 'put(name, value)', 'v = the version now, 0 if none\nanother value is there, and the caller did\n  not say "replace"?  refuse: WouldReplace\nv = 0:  create. SSM lets one caller win.\n        The other one judges again\nv > 0:  write over it. SSM answers a version\n        not v + 1?  WriteRaced: somebody\n        wrote between. Mine is on top now,\n        theirs is in the SSM history', width=580); dot(1, r1 - 30, A - 44)
+r1, b1 = box('put', 460, A - 20, 'put(name, value)', 'v = the version now, 0 if none\nanother value is there, and the caller did\n  not say "replace"?  refuse: WouldReplace\nv = 0:  create. SSM lets one caller win.\n        The other one judges again\nv > 0:  write over it. SSM answers a version\n        not v + 1, and not our own write\n        sent twice?  WriteRaced: somebody\n        wrote between. Mine is on top now,\n        theirs is in the SSM history', width=580); dot(1, r1 - 30, A - 44)
 text(1120, A - 20, 'Two machines renew one token', 24)
 ce = table(1120, A + 26, [300, 330], [
  ('A reads version 7', ''),
@@ -30,7 +30,7 @@ ya = choice('A', 1860, A - 20, 'How is an update kept safe?', 'write, then look 
 Y = max(b1, A + 400, ce + 90, ya) + 70
 head(Y, '2. The key gate: one request', 'Weaver reads web pages, so a page can give it orders. It holds a stand-in, and the real key joins the request after it has left Weaver.')
 B = Y + 130
-S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'the real value in place\nof the stand-in, in all\nplaces it was found'), ('q5', 'the vendor', 'sees a normal request')]
+S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'first the audit line. It\nfails? 403. Then the real\nvalue, for each stand-in'), ('q5', 'the vendor', 'sees a normal request')]
 for i, (k, t, d) in enumerate(S):
     box(k, i * 425, B, t, d, width=345, height=185)
     if i: arrow(S[i - 1][0], k)
