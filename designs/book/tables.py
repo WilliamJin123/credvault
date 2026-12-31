@@ -34,7 +34,7 @@ a = table(0, Y + 70, [530, 680], [
  ('ssmEnvStore, syncedEnvStore', 'values in SSM. And in SSM and here'),
  ('envKeys, keysFor, applyProjection', 'keys, the live ones, their names in env files'),
  ('fileAudit, verifyChain, canaryStore', 'record a use, check the file, trap logins'),
- ('credvault gate --config <file>', 'the key gate, and a proxy with a hidden login'),
+ ('credvault gate --config <file>', 'the key gate. Also a door to a paid proxy, its login hidden'),
  ('credvault gate usage', 'how many GB that proxy sent')], ('function', 'what it does'))
 b = table(1340, Y + 70, [430, 780], [
  ('vault.ts', 'The login store. Calls the next three'),
@@ -86,7 +86,7 @@ a = choices(Y + 70, [
  ('What is the truth for an API key?', 'one row per key. The env names are made from it', 'owner, purpose, status and history', 'somebody must run the step that makes the names', ['only env names: no owner, no history', 'a gateway that holds all keys: only for LLMs'], 'two processes often add keys at once: the purpose check is not atomic (my view)'),
  ('How are the logins on this disk sealed?', 'AES-256-GCM, with the key in the Keychain', 'works offline. A program that reads files gets noise', 'only on a Mac', ['every login in the Keychain: slow, one item per field', 'a password manager: a session to unlock, a call per read'], 'a machine that is not a Mac must write logins (my view)'),
  ('How are owners kept apart?', 'one AWS role, and a tag on the session', 'a new owner needs no new role', 'the limit is in the AWS policy, not in this code', 'a role for each owner: work for each one', 'one owner must not see the names of another (my view)'),
- ('One vendor, several keys. Which ones are on the list to use?', 'each key with a purpose, or with no env name. A purpose puts it first for that job', 'no extra field', 'the rule is hidden: add a purpose, and the key joins', ['a field "do not share": one more field to forget', 'a second copy of the key for sharing: two copies drift'])])
+ ('One vendor, several keys. Which ones are on the list to use?', 'all keys of that vendor, but not one that a program reads by its own env name. A purpose puts it on the list, and first for that job', 'no extra field', 'the rule is hidden: add a purpose, and the key joins', ['a field "do not share": one more field to forget', 'a second copy of the key for sharing: two copies drift'])])
 
 Y = a
 head(Y, 'Weak today', 'What I would work on next.')
@@ -100,7 +100,7 @@ a = table(0, Y + 100, [620, 1300], [
 
 answers(a + 60,
  ('One login edit', [
-  ('The answer was lost', 'No. The edit has an id that was made once. The history in S3 has that id, so the next save drops the edit. After 100 later states of that login the id is gone: then it is a clash, and still not a second write.'),
+  ('The answer was lost', 'No. The edit has an id that was made once. The history in S3 has that id, so the next save drops the edit. After 100 later states of that login the id can be gone. Then it is always a clash, also when the field is back at its old value, so there is no second write.'),
   ('S3 is down for an hour', 'A machine that never had the logins: it has no copy, so its reads fail. All others read their copy with their own changes on top. When S3 is back, the next save takes the changes along.'),
   ('Ten times the saves', 'Nothing: 280 a day is few. At about one save a second, or 5 MB, all savers race for the one object. Then the logins move to rows with a conditional write, as in DynamoDB.')]),
  ('Values, the key gate, the audit', [

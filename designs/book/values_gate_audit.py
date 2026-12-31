@@ -15,7 +15,7 @@ head(Y, '1. A value in SSM: writing over another one', 'SSM has no "write only i
 A = Y + 150
 entity('V', 0, A, 'Value, in SSM', 'name: EXA_API_KEY', 'value', 'version: counts up by 1', 'expires', width=360)
 entity('K', 0, A + 200, 'Key, one row', 'address: exa@weaver', 'owner, purposes', 'env: its names in env files', 'status: live, spent, revoked', width=360)
-r1, b1 = box('put', 460, A - 20, 'put(name, value)', 'v = the version now, 0 if none\nanother value is there, and the caller did\n  not say "replace"?  refuse: WouldReplace\nv = 0:  create. SSM lets one caller win.\n        The other one judges again\nv > 0:  write over it. SSM answers a version\n        not v + 1, and not our own write\n        sent twice?  WriteRaced: somebody\n        wrote between. Mine is on top now,\n        theirs is in the SSM history', width=580); dot(1, r1 - 30, A - 44); mark('A', 436, A - 44)
+r1, b1 = box('put', 460, A - 20, 'put(name, value)', 'v = the version now, 0 if none\nanother value is there, and the caller did\n  not say "replace"?  refuse: WouldReplace\nv = 0:  create. SSM lets one caller win.\n        The other one judges again\nv > 0:  write over it. SSM answers a version.\n        Over v + 1, and no second try of my\n        own made it so? WriteRaced: somebody\n        wrote between. Mine is on top now,\n        theirs is in the SSM history', width=580); dot(1, r1 - 30, A - 44); mark('A', 436, A - 44)
 text(1120, A - 20, 'Two machines renew one token', 24)
 ce = table(1120, A + 26, [300, 330], [
  ('A reads version 7', ''),
@@ -30,7 +30,7 @@ ya = choice('A', 1860, A - 20, 'How is an update kept safe?', 'write, then look 
 Y = max(b1, A + 400, ce + 90, ya) + 70
 head(Y, '2. The key gate: one request', 'Weaver reads web pages, so a page can give it orders. It holds a stand-in, and the real key joins the request after it has left Weaver.')
 B = Y + 130
-S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'first the audit line. It\nfails? 403. Then the key, only\nin the header or field where\nthis vendor takes it'), ('q5', 'the vendor', 'sees a normal request')]
+S = [('q1', 'the request', 'x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role'), ('q2', 'find stand-ins', 'in the headers, the\nquery, and a body of\n1 MB at most'), ('q3', 'may it? for each one', 'known. This role\'s port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS'), ('q4', 'swap', 'first the audit line. No line?\n403, and the gate ends. Then\nthe key, only in the header or\nfield where the vendor takes it'), ('q5', 'the vendor', 'sees a normal request')]
 for i, (k, t, d) in enumerate(S):
     box(k, i * 425, B, t, d, width=345, height=185)
     if i: arrow(S[i - 1][0], k)
@@ -44,7 +44,7 @@ text(0, C, 'What a bad page can try', 24)
 cr = table(0, C + 46, [560, 720], [
  ('send the stand-in to its own server', 'HTTPS: it arrives, and is worth nothing. HTTP: 403'),
  ('use plain HTTP and lie in the Host header', '403. Before 0.21.1 it got the real key'),
- ('use the stand-in from another program', '403 on its own port. On the port of Weaver it works'),
+ ('another program uses Weaver\'s stand-in', '403 on the port of that program. On Weaver\'s port it works'),
  ('ask for an address inside this network', 'refused: only public addresses, and the checked one is dialed'),
  ('ask the right vendor to repeat the stand-in', 'the stand-in. Before 0.24.0 the real key came back'),
  ('open the env files, or my AWS sign-in', 'refused by the sandbox that Weaver runs in'),

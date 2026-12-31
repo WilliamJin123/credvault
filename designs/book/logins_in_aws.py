@@ -31,7 +31,7 @@ text(900, e + 16, 'Three reviews each found one more way to lose a change in the
 
 # 2. who
 Y = max(e + 80, A + 440) + 60
-head(Y, '2. Who may open it?', 'AWS asks two lists. The one of the caller must say yes, and the one on the bucket must not say no. One no wins over every yes.')
+head(Y, '2. Who may open it?', 'AWS asks two lists. The one of the caller must say yes, and the one on the bucket must not say no. One no wins over every yes. An owner is somebody else who uses an app of mine, with a file of their own.')
 B = Y + 150
 shape('u1', 'user', 0, B, 'me, signed in'); shape('u2', 'key', 0, B + 150, 'the S3 key\nof this Mac'); shape('u3', 'user', 0, B + 330, 'another owner')
 r, b = box('idp', 330, B - 10, 'the list of the caller', 'me             administrator: all\nthe S3 key     10 buckets by name.\n               This one is not there\nanother owner  owners/<name>/...\n               and nothing else', width=470); dot(5, 306, B - 34)
@@ -50,7 +50,7 @@ ya = choice('A', 2010, B - 20, 'Who holds the key that the file in S3 is sealed 
 
 # 3. getting in
 Y = max(cr, ya) + 60
-head(Y, '3. How does the Mac get in, with no lasting key?', 'The key of the logins is my sign-in at AWS. It ends, so a stolen disk holds nothing that lasts.')
+head(Y, '3. How does the Mac get in, with no lasting key?', 'The key of the logins is my sign-in at AWS. It ends. The login that renews it is on this disk too, but only sealed.')
 D = Y + 150
 S = [('s1', 'sign in', 'user, password, and a\n6-digit code worked out\nfrom a seed'), ('s2', 'a session', 'up to 12 h. Then a\nprogram signs in again'), ('s3', 'a short key', 'ends after 15 min. The\nsession makes the next\none'), ('s4', 'ask S3', 'has the file changed?\nOnly then it is sent')]
 for i, (k, t, d) in enumerate(S):
@@ -62,7 +62,7 @@ text(0, F, 'A circle, and how it opens', 24)
 text(0, F + 46, 'The password of AWS is in the file, and the file is in AWS. On this Mac the sealed copy opens the circle: the\nprogram reads the AWS login there, and signs in. On a new Mac I type that one login by hand, once. So that one\nmust also be somewhere that is not a computer.', 18)
 text(1130, F, 'The session ended. What stops?', 24)
 text(1130, F + 46, 'Nothing at first. Reads use the copy on this Mac.\nA change waits in the log here, and is told.', 18)
-yb = choice('B', 2010, D - 20, 'A lasting key, or a session?', 'a session, from my own sign-in', 'nothing on this disk opens the logins for long', 'it ends, and until the next sign-in changes wait here', ['the S3 key of this Mac: always works, and one leaked file is every password', 'a role for the machine itself: right for a server in AWS, and a Mac is not one'], 'a server must read the logins: then a role of its own, for its own few', mine=True)
+yb = choice('B', 2010, D - 20, 'A lasting key, or a session?', 'a session, from my own sign-in', 'no plain file on this disk opens the logins for long', 'it ends, and until the next sign-in changes wait here', ['the S3 key of this Mac: always works, and one leaked file is every password', 'a role for the machine itself: right for a server in AWS, and a Mac is not one'], 'a server must read the logins: then a role of its own, for its own few', mine=True)
 
 # 4. ways back
 Y = max(F + 130, yb) + 60

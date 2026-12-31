@@ -44,7 +44,7 @@ table(0, C + 46, [430, 420], [
  ('remove a login', 'only if it is the one I saw')], ('in S3 now', 'then'))
 text(930, C, 'It dies, or the answer is lost ...', 24)
 cr = table(930, C + 46, [470, 590], [
- ('the site took it, then a crash', 'it was put as "trying" before the click. The next\nsign-in types that one first, then the old one'),
+ ('the site has the new password,\nthen a crash', 'it was saved as "trying" before that click. The\nnext sign-in types it first, then the old one'),
  ('before the log is written', 'nothing was kept, and put did not return'),
  ('after the log, before the PUT', 'the next save of any process sends it'),
  ('after the PUT, answer lost', 'its id is in the history: dropped, not done twice'),
