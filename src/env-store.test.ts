@@ -255,6 +255,22 @@ describe("ssm store", () => {
     expect(f.params.get("/app/config/NAME")).toMatchObject({ value: "mine-3", version: 5 });
   });
 
+  it("a race seen through both stores says WriteRaced, and nothing waits: this put is in both", async () => {
+    const f = fakeSsm();
+    const shared = ssmEnvStore(f.ssm, "/app/config");
+    const local = memoryEnvStore();
+    const both = syncedEnvStore(local, shared);
+    await both.put("NAME", "first");
+    f.race(() => {
+      f.params.set("/app/config/NAME", { value: "theirs", description: "no expiry", version: 2 });
+    });
+    const err = await both.put("NAME", "mine", { replace: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WriteRaced);
+    expect(f.params.get("/app/config/NAME")).toMatchObject({ value: "mine", version: 3 });
+    expect(await local.get("NAME")).toBe("mine");
+    expect(await both.share()).toEqual([]);
+  });
+
   it("lists names and expiry without decrypting, and reads values only on all/get", async () => {
     const f = fakeSsm();
     const store = ssmEnvStore(f.ssm, "/app/config");

@@ -46,8 +46,8 @@ def _public(ip: str) -> bool:
 async def server_connect(data) -> None:
     # A role with no egress proxy: public addresses only (SSRF). The checked address is the one dialed.
     server = data.server
-    if server.via:
-        return
+    if server.via or getattr(data.client.proxy_mode, "type_name", "") == "upstream":
+        return  # the role's own egress proxy, from the config: it may be on this machine
     host, port = server.address[:2]
     try:
         found = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -74,7 +74,8 @@ def server_connected(data) -> None:
 def request(flow: http.HTTPFlow) -> None:
     req = flow.request
     role = PORTS.get(flow.client_conn.sockname[1]) if flow.client_conn.sockname else None
-    host = req.pretty_host.lower()
+    host = req.pretty_host.lower()  # what the client says (Host header); the address dialed is req.host
+    dialed = req.host.lower()
     path = req.path.split("?", 1)[0]
 
     found = set()
@@ -100,10 +101,12 @@ def request(flow: http.HTTPFlow) -> None:
             why = "unknown sentinel"
         elif k["role"] != role:
             why = "key not for this role"
-        elif not _host_ok(host, k["hosts"]):
+        elif not (_host_ok(dialed, k["hosts"]) and _host_ok(host, k["hosts"])):
             why = "key not for this host"
+        elif req.scheme != "https":
+            why = "no key over plain http"
         if why:
-            _emit(t="deny", name=(k or {}).get("name"), key_role=(k or {}).get("role"), role=role, host=host, path=path, why=why)
+            _emit(t="deny", name=(k or {}).get("name"), key_role=(k or {}).get("role"), role=role, host=host if k and _host_ok(dialed, k["hosts"]) else dialed, path=path, why=why)
             _deny(flow, why)
             return
 
@@ -119,4 +122,4 @@ def request(flow: http.HTTPFlow) -> None:
         if body and s in body:
             body = body.replace(s, k["value"])
             req.set_text(body)
-        _emit(t="use", name=k["name"], key_role=k["role"], role=role, host=host, path=path)
+        _emit(t="use", name=k["name"], key_role=k["role"], role=role, host=dialed, path=path)

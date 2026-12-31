@@ -507,6 +507,11 @@ export function syncedEnvStore(
         await shared.put(name, value, checked);
         await unshared.drop(name);
       } catch (err) {
+        // This put did land there, over another one: both sides hold it, and nothing waits.
+        if (err instanceof WriteRaced) {
+          await unshared.drop(name);
+          throw err;
+        }
         throw new Error(
           `${name} kept on this machine only; the shared store refused it (${err instanceof Error ? err.message : String(err)}): the next put or share() sends it`,
         );
