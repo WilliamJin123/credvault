@@ -151,11 +151,15 @@ describe("ssm store", () => {
   const changedAt = (version: number) => new Date(Date.UTC(2026, 8, 26, 0, 0, version));
   const fakeSsm = () => {
     const params = new Map<string, { value: string; description: string; version: number }>();
+    /** `NAME:version` → the value a put gave it. */
+    const history = new Map<string, string>();
+    const net = { down: false };
     const sent: string[] = [];
     const decrypted: string[] = [];
     /** A write by another machine, landed between this store's read and its write. */
     let beforeNextPut: (() => void) | undefined;
     const send = async (cmd: unknown) => {
+      if (net.down) throw new Error("offline");
       sent.push((cmd as object).constructor.name);
       const input = (cmd as { input: Record<string, unknown> }).input;
       if (cmd instanceof PutParameterCommand) {
@@ -171,6 +175,7 @@ describe("ssm store", () => {
           description: input.Description as string,
           version,
         });
+        history.set(`${name}:${version}`, input.Value as string);
         return { Version: params.get(name)?.version ?? version };
       }
       if (cmd instanceof DescribeParametersCommand)
@@ -185,6 +190,8 @@ describe("ssm store", () => {
       if (cmd instanceof GetParametersCommand)
         return {
           Parameters: (input.Names as string[]).flatMap((Name) => {
+            const old = history.get(Name);
+            if (old !== undefined) return [{ Name, Value: old } as object];
             const p = params.get(Name);
             if (!p) return [];
             const row = { Name, Version: p.version, LastModifiedDate: changedAt(p.version) };
@@ -202,7 +209,7 @@ describe("ssm store", () => {
     const race = (fn: () => void) => {
       beforeNextPut = fn;
     };
-    return { ssm: { send } as unknown as SSMClient, params, sent, decrypted, race };
+    return { ssm: { send } as unknown as SSMClient, params, sent, decrypted, race, net };
   };
 
   it("refuses a replace, and a remove keeps the last value under removed/", async () => {
@@ -269,6 +276,116 @@ describe("ssm store", () => {
     expect(f.params.get("/app/config/NAME")).toMatchObject({ value: "mine", version: 3 });
     expect(await local.get("NAME")).toBe("mine");
     expect(await both.share()).toEqual([]);
+  });
+
+  it("a write the AWS client sent twice is no race; with another writer between the two it is", async () => {
+    const f = fakeSsm();
+    const store = ssmEnvStore(f.ssm, "/app/config");
+    await store.put("NAME", "first");
+    const write = (Value: string) =>
+      f.ssm.send(new PutParameterCommand({ Name: "/app/config/NAME", Value, Overwrite: true }));
+    f.race(() => void write("mine"));
+    await store.put("NAME", "mine", { replace: true });
+    expect(f.params.get("/app/config/NAME")).toMatchObject({ value: "mine", version: 3 });
+    f.race(() => {
+      void write("mine-2");
+      void write("theirs");
+    });
+    await expect(store.put("NAME", "mine-2", { replace: true })).rejects.toMatchObject({
+      name: "WriteRaced",
+      expected: 4,
+      got: 6,
+    });
+  });
+
+  describe("a synced put while SSM is down", () => {
+    const setup = async () => {
+      const f = fakeSsm();
+      const other = ssmEnvStore(f.ssm, "/app/config");
+      const local = memoryEnvStore();
+      const unshared = unsharedFile(join(mkdtempSync(join(tmpdir(), "wait-")), "unshared.json"));
+      const open = () => syncedEnvStore(local, ssmEnvStore(f.ssm, "/app/config"), { unshared });
+      const inSsm = () => f.params.get("/app/config/TOKEN")?.value;
+      return { f, other, local, unshared, open, store: open(), inSsm };
+    };
+
+    it("a failed read is not `nothing there`: the other value stays and this one waits", async () => {
+      const { f, other, local, unshared, inSsm } = await setup();
+      await other.put("TOKEN", "theirs");
+      const shared = ssmEnvStore(f.ssm, "/app/config");
+      let fails = 1;
+      const store = syncedEnvStore(
+        local,
+        {
+          ...shared,
+          get: (n) => (fails-- > 0 ? Promise.reject(new Error("offline")) : shared.get(n)),
+        },
+        { unshared },
+      );
+      const err = await store.put("TOKEN", "mine").catch((e: unknown) => e);
+      expect(String(err)).toMatch(/kept on this machine only.*holds another value/);
+      expect(String(err)).not.toMatch(/theirs|mine/);
+      expect(inSsm()).toBe("theirs");
+      expect(local.values.TOKEN).toBe("mine");
+      expect(unshared.names()).toEqual(["TOKEN"]);
+      await expect(store.share()).rejects.toBeInstanceOf(WouldReplace);
+      expect(await store.share({ replace: true })).toEqual(["TOKEN"]);
+      expect(inSsm()).toBe("mine");
+    });
+
+    it("the wait keeps the word `replace`: share, another put or the same put sends it", async () => {
+      const sends = [
+        (s: ReturnType<typeof syncedEnvStore>) => s.share(),
+        (s: ReturnType<typeof syncedEnvStore>) => s.put("OTHER", "o"),
+        (s: ReturnType<typeof syncedEnvStore>) => s.put("TOKEN", "new"),
+      ];
+      for (const send of sends)
+        for (const restarted of [false, true]) {
+          const { f, open, store, unshared, inSsm } = await setup();
+          await store.put("TOKEN", "old");
+          f.net.down = true;
+          const by = restarted ? open() : store;
+          await expect(by.put("TOKEN", "new", { replace: true })).rejects.toThrow(/next put/);
+          f.net.down = false;
+          expect(inSsm()).toBe("old");
+          await send(open());
+          expect(inSsm()).toBe("new");
+          expect(unshared.names()).toEqual([]);
+        }
+    });
+
+    it("a newer version in SSM is a clash, not an overwrite", async () => {
+      const { f, other, store, unshared, inSsm } = await setup();
+      await store.put("TOKEN", "old");
+      f.net.down = true;
+      await expect(store.put("TOKEN", "new", { replace: true })).rejects.toThrow(/next put/);
+      f.net.down = false;
+      await other.put("TOKEN", "theirs", { replace: true });
+      await expect(store.share()).rejects.toBeInstanceOf(WouldReplace);
+      await store.put("OTHER", "o");
+      await expect(store.put("TOKEN", "new")).rejects.toBeInstanceOf(WouldReplace);
+      expect(inSsm()).toBe("theirs");
+      expect(unshared.names()).toEqual(["TOKEN"]);
+      await store.put("TOKEN", "new", { replace: true });
+      expect(inSsm()).toBe("new");
+      expect(unshared.names()).toEqual([]);
+    });
+
+    it("with no version known here, a change in SSM after the put is a clash", async () => {
+      const { f, other, open, inSsm } = await setup();
+      await other.put("TOKEN", "old");
+      f.net.down = true;
+      vi.useFakeTimers({ now: Date.UTC(2026, 8, 26, 0, 0, 1, 500), toFake: ["Date"] });
+      try {
+        await expect(open().put("TOKEN", "new", { replace: true })).rejects.toThrow(/next put/);
+        f.net.down = false;
+        await other.put("TOKEN", "theirs", { replace: true });
+        await expect(open().share()).rejects.toBeInstanceOf(WouldReplace);
+        expect(inSsm()).toBe("theirs");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("lists names and expiry without decrypting, and reads values only on all/get", async () => {
@@ -402,6 +519,26 @@ describe("env file store", () => {
     await expect(store.put("T", "a\nb")).rejects.toThrow(/spans lines/);
   });
 
+  it("reads every one-line value back as it was put, and an old file as before", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "envfile-")), ".env");
+    const old =
+      "A=ab#cd\nB=it's\nC=a\\b$c\nD=\"x\\ny\" # note\nE='q' # it's\nF='open\nG=two words\n";
+    writeFileSync(file, old);
+    const store = envFileStore(file, {});
+    const before = ["ab#cd", "it's", "a\\b$c", "x\\ny", "q", "open", "two words"];
+    expect((await store.all()).map((e) => e.value)).toEqual(before);
+    const parts = ["a", " ", "#", "'", '"', "$", "\\", "`"];
+    const values = ["plain-1/+=", '{"k":"it\'s #1"}', "tab\t#", "'it'\\''s'"];
+    for (const a of parts) for (const b of parts) values.push(a + b, a + b + a, `${a}x ${b}y${a}`);
+    for (const v of values) {
+      await store.put("TOKEN", v, { replace: true });
+      expect(await store.get("TOKEN")).toBe(v);
+    }
+    expect(readFileSync(file, "utf8").startsWith(old)).toBe(true);
+    await store.put("TOKEN", "plain-1/+=", { replace: true });
+    expect(readFileSync(file, "utf8")).toBe(`${old}TOKEN=plain-1/+=\n`);
+  });
+
   it("replaces and removes an `export` line, so the old value leaves the file", async () => {
     const file = join(mkdtempSync(join(tmpdir(), "envfile-")), ".env");
     writeFileSync(file, "export TOKEN=old-secret\nKEEP=1\n");
@@ -479,5 +616,14 @@ describe("unshared file", () => {
     expect(readFileSync(path, "utf8")).toBe('["B"]\n');
     writeFileSync(path, "not json");
     expect(unsharedFile(path).names()).toEqual([]);
+    // A word sits beside its name: the strings alone are what an older version reads and writes.
+    const word = { over: 3, at: "2026-12-31T00:00:00.000Z" };
+    await unsharedFile(path).add("C", word);
+    await unsharedFile(path).add("A");
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(["A", "C", { name: "C", ...word }]);
+    expect(unsharedFile(path).names()).toEqual(["A", "C"]);
+    expect(unsharedFile(path).word?.("C")).toMatchObject(word);
+    await unsharedFile(path).add("C");
+    expect(readFileSync(path, "utf8")).toBe('["A","C"]\n');
   });
 });

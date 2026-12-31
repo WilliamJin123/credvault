@@ -127,6 +127,8 @@ export interface EnvStore {
   listNames?(names: string[]): Promise<EnvListing[]>;
   /** The named entries that exist, each value with the version it was read at. */
   getRows?(names: string[]): Promise<EnvRow[]>;
+  /** The version of the name this process last saw (0: none was there). Asks nothing. */
+  seen?(name: string): number | undefined;
   get(name: string): Promise<string | null>;
   /** The named entries that exist, in as few round trips as the store allows (SSM: ten a call). */
   getMany(names: string[]): Promise<Record<string, string>>;
@@ -170,11 +172,16 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
   const byName = <T extends { name: string }>(rows: T[]) =>
     rows.sort((a, b) => a.name.localeCompare(b.name));
   type Row = Omit<EnvRow, "value">;
-  const rowOf = (p: Pick<Parameter, "Name" | "LastModifiedDate" | "Version">): Row => ({
-    name: nameOf(p.Name),
-    updatedAt: p.LastModifiedDate?.toISOString() ?? null,
-    ...(p.Version ? { version: p.Version } : {}),
-  });
+  const seen = new Map<string, number>();
+  const rowOf = (p: Pick<Parameter, "Name" | "LastModifiedDate" | "Version">): Row => {
+    const name = nameOf(p.Name);
+    if (p.Version) seen.set(name, p.Version);
+    return {
+      name,
+      updatedAt: p.LastModifiedDate?.toISOString() ?? null,
+      ...(p.Version ? { version: p.Version } : {}),
+    };
+  };
   // One command lists several times (credentials, env, needs): one listing a
   // few seconds serves them all; a write here drops it. The seconds count from its end:
   // thousands of names take half a minute, and a caller meanwhile joins the one under way.
@@ -238,7 +245,24 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
   const known = new Map<string, { stamp: string; value: string }>();
   const stampOf = (e: Row) => `${e.version ?? ""}@${e.updatedAt ?? ""}`;
   /** 0 when absent. No KMS decrypt. */
-  const versionOf = async (name: string) => (await stampsOf([name]))[0]?.version ?? 0;
+  const versionOf = async (name: string) => {
+    const row = (await stampsOf([name]))[0];
+    if (!row) seen.set(name, 0);
+    return row?.version ?? 0;
+  };
+  /**
+   * Whether versions `from` to `to - 1` all hold `value`: the AWS client sent one write again after
+   * a lost answer. The newest version always holds it, so only the ones before it tell.
+   */
+  const resent = async (name: string, value: string, from: number, to: number) => {
+    for (let v = from; v < to; v++) {
+      const r = await patient(() =>
+        ssm.send(new GetParametersCommand({ Names: [`${path(name)}:${v}`], WithDecryption: true })),
+      );
+      if (r.Parameters?.[0]?.Value !== value) return false;
+    }
+    return from < to;
+  };
   /** Decrypts, and keeps each value with the version it came with. */
   const readNow = async (names: string[]) => {
     const out: Record<string, EnvRow> = {};
@@ -274,6 +298,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
   };
   return {
     list,
+    seen: (name) => seen.get(name),
     listNames: async (names) => (await stampsOf(names)).map((r) => ({ ...r, expiresAt: null })),
     getRows: async (names) => Object.values(await readNow(names)),
     async all() {
@@ -308,8 +333,8 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
         }
         listed = null;
         known.delete(name);
-        const write = (overwrite: boolean) =>
-          patient(() =>
+        const write = async (overwrite: boolean) => {
+          const r = await patient(() =>
             ssm.send(
               new PutParameterCommand({
                 Name: path(name),
@@ -323,6 +348,9 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
               }),
             ),
           );
+          if (r.Version) seen.set(name, r.Version);
+          return r;
+        };
         if (read === 0) {
           try {
             await write(false);
@@ -334,7 +362,11 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
           }
         }
         const r = await write(true);
-        if (r.Version !== undefined && r.Version !== read + 1)
+        if (
+          r.Version !== undefined &&
+          r.Version !== read + 1 &&
+          !(await resent(name, value, read + 1, r.Version).catch(() => false))
+        )
           throw new WriteRaced(name, read + 1, r.Version);
         return;
       }
@@ -360,6 +392,7 @@ export function ssmEnvStore(ssm: SSMClient, prefix: string): VersionedEnvStore {
       known.delete(name);
       try {
         await ssm.send(new DeleteParameterCommand({ Name: path(name) }));
+        seen.set(name, 0);
         return true;
       } catch (err) {
         if (err instanceof ParameterNotFound) return false;
@@ -389,6 +422,7 @@ export function memoryEnvStore(initial: Record<string, string> = {}): VersionedE
   return {
     values,
     list: async () => Object.keys(values).sort().map(row),
+    seen: (name) => version.get(name) ?? 0,
     listNames: async (names) => names.filter((n) => n in values).map(row),
     getRows: async (names) =>
       names
@@ -435,10 +469,27 @@ export function syncedEnvStore(
   o: { unshared?: Unshared } = {},
 ): SyncedEnvStore {
   const unshared = o.unshared ?? memoryUnshared();
+  /** `put` with the `replace` its waiting value was given, while the shared store has not changed since. */
+  async function withWord(
+    name: string,
+    put: PutOptions,
+    word: ReplaceWord | undefined,
+  ): Promise<PutOptions> {
+    if (!word) return put;
+    const rows = await (shared.listNames?.([name]) ?? shared.list());
+    const row = rows.find((r) => r.name === name);
+    const version = row ? row.version : 0;
+    const same =
+      word.over !== undefined && version !== undefined
+        ? version === word.over
+        : !row?.updatedAt || Date.parse(row.updatedAt) <= Date.parse(word.at);
+    return same ? { ...put, replace: true, over: version } : put;
+  }
   /**
    * Each name whose last put stayed here: its local value, with its expiry, into the shared store.
-   * A name whose shared value changed meanwhile stays unshared and the call throws `WouldReplace`,
-   * unless `replace` says this machine's value wins.
+   * A put that said `replace` still says it, over the version it was said over. A name whose shared
+   * value changed meanwhile stays unshared and the call throws `WouldReplace`, unless `replace`
+   * says this machine's value wins.
    */
   async function share(so: { replace?: boolean } = {}): Promise<string[]> {
     const names = unshared.names();
@@ -451,12 +502,15 @@ export function syncedEnvStore(
       const value = values[name];
       // Gone from this machine since: nothing is left to share.
       if (value !== undefined) {
-        const expiresAt = expiry.get(name) ?? undefined;
+        const put = { expiresAt: expiry.get(name) ?? undefined };
         try {
-          await shared.put(name, value, {
-            ...(expiresAt ? { expiresAt } : {}),
-            ...(so.replace ? { replace: true } : {}),
-          });
+          await shared.put(
+            name,
+            value,
+            so.replace
+              ? { ...put, replace: true }
+              : await withWord(name, put, unshared.word?.(name)),
+          );
         } catch (err) {
           if (!(err instanceof WouldReplace)) throw err;
           // Stays unshared; the rest still go.
@@ -494,17 +548,26 @@ export function syncedEnvStore(
     },
     async put(name, value, o) {
       // Both sides are asked before either is written: a refusal leaves both as they were.
-      // A shared store that does not answer is not asked; `share()` asks it later.
-      if (!o?.replace) {
-        guard(name, value, await local.get(name), o, "this machine");
-        guard(name, value, await shared.get(name).catch(() => null), o, "the shared store");
+      // One that does not answer is judged by its own put, or by `share()` later.
+      const at = new Date().toISOString();
+      let sent: PutOptions = { ...o };
+      let word: ReplaceWord | undefined;
+      if (!sent.replace) {
+        const mine = await local.get(name);
+        guard(name, value, mine, o, "this machine");
+        // The same value again while it waits: the word it was given still holds.
+        if (mine === value) word = unshared.word?.(name);
+        sent = await withWord(name, sent, word).catch(() => sent);
+        if (!sent.replace)
+          guard(name, value, await shared.get(name).catch(() => null), o, "the shared store");
       }
-      const checked = { ...o, replace: true };
-      await local.put(name, value, checked);
+      const wait = () =>
+        unshared.add(name, o?.replace ? { over: o.over ?? shared.seen?.(name), at } : word);
+      await local.put(name, value, { ...o, replace: true });
       // Remembered before the shared write: a crash in between still shares it later.
-      await unshared.add(name);
+      await wait();
       try {
-        await shared.put(name, value, checked);
+        await shared.put(name, value, sent);
         await unshared.drop(name);
       } catch (err) {
         // This put did land there, over another one: both sides hold it, and nothing waits.
@@ -512,8 +575,14 @@ export function syncedEnvStore(
           await unshared.drop(name);
           throw err;
         }
+        if (err instanceof WouldReplace)
+          throw new Error(
+            `${name} kept on this machine only; the shared store holds another value, which was not replaced: share({ replace: true }) sends this one`,
+          );
+        // The try may have shown a newer version: the word is over that one.
+        await wait();
         throw new Error(
-          `${name} kept on this machine only; the shared store refused it (${err instanceof Error ? err.message : String(err)}): the next put or share() sends it`,
+          `${name} kept on this machine only; the shared store refused it (${err instanceof Error ? err.message : String(err)}): the next put or share() sends it, unless ${o?.replace ? "the value there changes first" : "another value is there"}`,
         );
       }
       // The shared store answers again: what an earlier put left here goes too.
@@ -533,19 +602,29 @@ export interface SyncedEnvStore extends EnvStore {
   share(o?: { replace?: boolean }): Promise<string[]>;
 }
 
+/** A waiting put said `replace`: over which shared version, when one was known, and when. */
+export interface ReplaceWord {
+  over?: number | undefined;
+  at: string;
+}
+
 /** Env names whose last put reached only this machine. Never values. */
 export interface Unshared {
   names(): string[];
-  add(name: string): void | Promise<void>;
+  /** The word the waiting put gave, if it said `replace`. */
+  word?(name: string): ReplaceWord | undefined;
+  /** The name waits, with this word or with none. */
+  add(name: string, word?: ReplaceWord): void | Promise<void>;
   drop(name: string): void | Promise<void>;
 }
 
 export function memoryUnshared(): Unshared {
-  const set = new Set<string>();
+  const waiting = new Map<string, ReplaceWord | undefined>();
   return {
-    names: () => [...set].sort(),
-    add: (n) => void set.add(n),
-    drop: (n) => void set.delete(n),
+    names: () => [...waiting.keys()].sort(),
+    word: (n) => waiting.get(n),
+    add: (n, word) => void waiting.set(n, word),
+    drop: (n) => void waiting.delete(n),
   };
 }
 
@@ -553,30 +632,41 @@ export function memoryUnshared(): Unshared {
  * Unshared names in a file (a JSON array, 0600), so they outlive the process: a token minted while
  * the shared store refused writes is sent by the next process that reaches it. Changed under a
  * lock: a name another process dropped by accident would never be sent.
+ * A `replace` word is an object beside its name: an older version skips it and keeps the name.
  */
 export function unsharedFile(path: string): Unshared {
-  const read = (): string[] => {
+  type Item = string | (ReplaceWord & { name: string });
+  const nameOf = (i: Item) => (typeof i === "string" ? i : i.name);
+  const isItem = (i: unknown): i is Item =>
+    typeof i === "string" ||
+    (typeof (i as Partial<ReplaceWord & { name: string }> | null)?.name === "string" &&
+      typeof (i as Partial<ReplaceWord>).at === "string");
+  const read = (): Item[] => {
     if (!existsSync(path)) return [];
     try {
       const v: unknown = JSON.parse(readFileSync(path, "utf8"));
-      return Array.isArray(v) ? v.filter((n): n is string => typeof n === "string") : [];
+      return Array.isArray(v) ? v.filter(isItem) : [];
     } catch {
       return [];
     }
   };
-  const write = (names: string[]) => {
-    writeAtomic(path, `${JSON.stringify([...new Set(names)].sort())}\n`);
+  const names = () => read().filter((i) => typeof i === "string");
+  const without = (n: string) => read().filter((i) => nameOf(i) !== n);
+  const write = (items: Item[]) => {
+    items.sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1));
+    writeAtomic(path, `${JSON.stringify(items)}\n`);
   };
   return {
-    names: read,
-    add: (n) =>
-      withFileLock(path, () => {
-        const now = read();
-        if (!now.includes(n)) write([...now, n]);
-      }),
+    names,
+    word: (n) =>
+      read().find((i) => typeof i !== "string" && i.name === n) as ReplaceWord | undefined,
+    add: (n, word) =>
+      withFileLock(path, () =>
+        write([...without(n), n, ...(word ? [{ name: n, over: word.over, at: word.at }] : [])]),
+      ),
     async drop(n) {
-      if (!read().includes(n)) return;
-      await withFileLock(path, () => write(read().filter((x) => x !== n)));
+      if (!names().includes(n)) return;
+      await withFileLock(path, () => write(without(n)));
     },
   };
 }
@@ -592,6 +682,16 @@ const sets = (line: string, name: string): boolean =>
     .trim()
     .replace(/^export\s+/, "") === name;
 const exported = (line: string): string => (/^\s*export\s/.test(line) ? "export " : "");
+
+/** `NAME=value`, quoted when it must be, so that `parseDotenv` reads the same value back. */
+function envLine(name: string, value: string): string {
+  const quoted = [`'${value}'`, `"${value}"`, value, `'${value.replaceAll("'", "'\\''")}'`];
+  const line = (/[\s#$\\`'"]/.test(value) ? quoted : [value])
+    .map((v) => `${name}=${v}`)
+    .find((l) => !value || parseDotenv(l)[0]?.value === value);
+  if (line === undefined) throw new Error(`env file: ${name} cannot be written unchanged`);
+  return line;
+}
 
 /**
  * A local `.env` as a store: 0600, one line per name, other lines untouched.
@@ -653,7 +753,7 @@ export function envFileStore(path: string, env: NodeJS.ProcessEnv = process.env)
       const { out, at, word } = without(name);
       const add = [
         ...(o?.expiresAt ? [`# ${name} ${describe(o)}`] : []),
-        `${word}${name}=${value}`,
+        `${word}${envLine(name, value)}`,
       ];
       out.splice(at < 0 ? out.length : at, 0, ...add);
       write(out);
@@ -686,7 +786,10 @@ export function parseDotenv(text: string, readFile?: (path: string) => string | 
       .replace(/^export\s+/, "");
     let value = line.slice(i + 1).trim();
     const q = value[0];
-    if (q === '"' || q === "'") {
+    // `'it'\''s'`: a single quote inside single quotes, as a shell writes it
+    const single = /^'([^']*(?:'\\''[^']*)*)'/.exec(value)?.[1];
+    if (single !== undefined) value = single.replaceAll("'\\''", "'");
+    else if (q === '"' || q === "'") {
       const end = value.indexOf(q, 1);
       value = end > 0 ? value.slice(1, end) : value.slice(1);
     } else value = value.replace(/\s+#.*$/, "");

@@ -122,8 +122,8 @@ export async function gate(config: GateConfig, o: GateOptions = {}): Promise<Run
   const key = o.gateKey ?? keychainKey(account ? { service, account } : { service });
   const values = await readSources(config.sources);
   const plan = planGate(config, values, key);
+  await writeRoleFiles(config.dir, plan); // makes `dir`, where the relay's usage log goes
   const relay = config.relay ? await relayOf(config.relay, values, config.dir) : null;
-  await writeRoleFiles(config.dir, plan);
   const confdir = join(config.dir, "ca");
   await mkdir(confdir, { recursive: true, mode: 0o700 });
 

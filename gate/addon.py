@@ -1,11 +1,14 @@
 # credvault key gate: mitmproxy addon. Swaps a sentinel for its real key on the key's hosts only.
 # fd 3 in: the map (JSON, read once). fd 4 out: one JSON line per sentinel seen. Values never go out.
+# When the gate is gone nobody writes the audit: every request is refused and this process ends.
 import asyncio
 import ipaddress
 import json
 import os
 import re
+import select
 import socket
+import threading
 
 from mitmproxy import http
 
@@ -16,7 +19,23 @@ with os.fdopen(3, "r") as f:
     _MAP = json.load(f)
 PORTS = {int(p): r for p, r in _MAP["ports"].items()}
 KEYS = _MAP["keys"]  # sentinel -> {role, name, value, hosts}
-_events = os.fdopen(4, "w", buffering=1)
+EVENTS = 4
+PARENT = os.getppid()
+_lost = False  # an event could not be written
+
+
+def _gone(wait: float = 0) -> bool:
+    # The gate never writes to EVENTS, so readable means that its end is closed.
+    return _lost or os.getppid() != PARENT or bool(select.select([EVENTS], [], [], wait)[0])
+
+
+def _watch() -> None:
+    while not _gone(1):
+        pass
+    os._exit(1)  # not a clean shutdown: that waits for open connections
+
+
+threading.Thread(target=_watch, daemon=True).start()
 
 
 def _host_ok(host: str, hosts: list) -> bool:
@@ -26,11 +45,15 @@ def _host_ok(host: str, hosts: list) -> bool:
     return False
 
 
-def _emit(**e) -> None:
+def _emit(**e) -> bool:
+    global _lost
+    line = (json.dumps(e) + "\n").encode()
     try:
-        _events.write(json.dumps(e) + "\n")
-    except (BrokenPipeError, ValueError):
-        pass
+        while line:
+            line = line[os.write(EVENTS, line):]
+    except OSError:
+        _lost = True
+    return not _lost
 
 
 def _deny(flow: http.HTTPFlow, why: str) -> None:
@@ -46,6 +69,9 @@ def _public(ip: str) -> bool:
 async def server_connect(data) -> None:
     # A role with no egress proxy: public addresses only (SSRF). The checked address is the one dialed.
     server = data.server
+    if _gone():
+        server.error = "credvault gate: the gate is gone"
+        return
     if server.via or getattr(data.client.proxy_mode, "type_name", "") == "upstream":
         return  # the role's own egress proxy, from the config: it may be on this machine
     host, port = server.address[:2]
@@ -72,6 +98,9 @@ def server_connected(data) -> None:
 
 
 def request(flow: http.HTTPFlow) -> None:
+    if _gone():
+        _deny(flow, "the gate is gone")
+        return
     req = flow.request
     role = PORTS.get(flow.client_conn.sockname[1]) if flow.client_conn.sockname else None
     host = req.pretty_host.lower()  # what the client says (Host header); the address dialed is req.host
@@ -110,6 +139,13 @@ def request(flow: http.HTTPFlow) -> None:
             _deny(flow, why)
             return
 
+    # Every audit line is on its way before the first key is in the request.
+    for s in found:
+        k = KEYS[s]
+        if not _emit(t="use", name=k["name"], key_role=k["role"], role=role, host=dialed, path=path):
+            _deny(flow, "no audit line, no key")
+            return
+
     for s in found:
         k = KEYS[s]
         for name, v in list(req.headers.items(multi=True)):
@@ -122,4 +158,3 @@ def request(flow: http.HTTPFlow) -> None:
         if body and s in body:
             body = body.replace(s, k["value"])
             req.set_text(body)
-        _emit(t="use", name=k["name"], key_role=k["role"], role=role, host=dialed, path=path)

@@ -26,4 +26,20 @@ describe("canary", () => {
     ]);
     expect(JSON.stringify(audit.uses)).not.toContain(canary.password as string);
   });
+
+  it("tells a person and refuses, also when the audit line cannot be written", async () => {
+    const told: string[] = [];
+    const inner = memoryCredentials({});
+    await inner.put("stripe", canaryCredential("billing@example.com"));
+    const full = new Error("no space left on device");
+    const store = canaryStore(inner, {
+      audit: { ...memoryAudit(), record: () => Promise.reject(full) },
+      notify: async (title, body) => told.push(`${title}: ${body}`),
+    });
+    const err = await store.get("stripe").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CanaryTripped);
+    expect(err).toMatchObject({ cause: full });
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatch(/audit line could NOT be written/);
+  });
 });

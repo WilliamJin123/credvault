@@ -10,8 +10,12 @@ import type { Credential, CredentialInput, CredentialStore } from "./credentials
 import { newPassword } from "./passwords.js";
 
 export class CanaryTripped extends Error {
-  constructor(readonly credential: string) {
-    super(`credential ${credential} is a canary: nothing should read it`);
+  constructor(
+    readonly credential: string,
+    /** `cause`: why the audit line could not be written, if it could not. */
+    o?: ErrorOptions,
+  ) {
+    super(`credential ${credential} is a canary: nothing should read it`, o);
     this.name = "CanaryTripped";
   }
 }
@@ -40,22 +44,27 @@ export function canaryStore(inner: CredentialStore, o: CanaryOptions = {}): Cred
     async get(site): Promise<Credential | null> {
       const cred = await inner.get(site);
       if (!cred?.canary) return cred;
-      await o.audit?.record({
-        at: new Date().toISOString(),
-        credential: site,
-        field: "password",
-        site,
-        url: "",
-        by: `${o.by ?? "get"} (canary)`,
-        allowed: false,
-      });
+      let unwritten: ErrorOptions | undefined;
+      try {
+        await o.audit?.record({
+          at: new Date().toISOString(),
+          credential: site,
+          field: "password",
+          site,
+          url: "",
+          by: `${o.by ?? "get"} (canary)`,
+          allowed: false,
+        });
+      } catch (cause) {
+        unwritten = { cause }; // a full disk must not keep the alarm quiet
+      }
       await o
         .notify?.(
           `canary tripped: ${site}`,
-          `something read the ${site} credential. Nothing legitimate does; check the audit ledger.`,
+          `something read the ${site} credential. Nothing legitimate does; ${unwritten ? "the audit line could NOT be written" : "check the audit ledger"}.`,
         )
         .catch(() => undefined);
-      throw new CanaryTripped(site);
+      throw new CanaryTripped(site, unwritten);
     },
   };
 }

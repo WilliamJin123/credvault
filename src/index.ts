@@ -55,6 +55,7 @@ export {
   type PutOptions,
   parseDotenv,
   REMOVED,
+  type ReplaceWord,
   type SyncedEnvStore,
   ssmEnvStore,
   syncedEnvStore,
