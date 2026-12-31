@@ -8,7 +8,7 @@
       "type": "text",
       "x": 0,
       "y": -60,
-      "width": 1169,
+      "width": 1331,
       "height": 22,
       "angle": 0,
       "autoResize": true,
@@ -47,6 +47,11 @@
               103,
               116,
               "#page=37ebdac7-d985-4d57-bc68-5cd76f5cd7ca"
+            ],
+            [
+              121,
+              132,
+              "#page=aed4a0ae-0ab6-412f-865a-596584a3b5d6"
             ]
           ]
         }
@@ -62,18 +67,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers",
+      "originalText": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers     Next: Canon",
       "roughness": 1,
       "roundness": null,
       "seed": 1599068011,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers",
+      "text": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers     Next: Canon",
       "textAlign": "left",
-      "updated": 1798706597054,
+      "updated": 1798707755799,
       "version": 1,
-      "versionNonce": 1038031269,
+      "versionNonce": 96078527,
       "verticalAlign": "top"
     },
     {
@@ -108,9 +113,9 @@
       "strokeWidth": 1,
       "text": "credvault: values, the key gate, the audit",
       "textAlign": "left",
-      "updated": 1798706597054,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 1277696330,
+      "versionNonce": 1116768114,
       "verticalAlign": "top"
     },
     {
@@ -145,9 +150,9 @@
       "strokeWidth": 1,
       "text": "Three smaller parts. Each one has a trap: a store with no \"write if unchanged\", a request that lies about its host, a file with many writers.",
       "textAlign": "left",
-      "updated": 1798706597054,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 983026070,
+      "versionNonce": 1170144261,
       "verticalAlign": "top"
     },
     {
@@ -182,9 +187,9 @@
       "strokeWidth": 1,
       "text": "1. A value in SSM: writing over another one",
       "textAlign": "left",
-      "updated": 1798706597054,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 1627754031,
+      "versionNonce": 857762664,
       "verticalAlign": "top"
     },
     {
@@ -219,9 +224,9 @@
       "strokeWidth": 1,
       "text": "SSM has no \"write only if it is still version 7\". So a create is safe, and an update can only be checked after it.",
       "textAlign": "left",
-      "updated": 1798706597054,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 217806254,
+      "versionNonce": 1749175101,
       "verticalAlign": "top"
     },
     {
@@ -260,9 +265,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 71050963
+      "versionNonce": 79810495
     },
     {
       "id": "V~1",
@@ -296,9 +301,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 543121489
+      "versionNonce": 1504989260
     },
     {
       "id": "V~2",
@@ -345,9 +350,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 1840245395
+      "versionNonce": 1527833647
     },
     {
       "id": "K",
@@ -385,9 +390,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 1974825072
+      "versionNonce": 1701003727
     },
     {
       "id": "K~1",
@@ -421,9 +426,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 1020487241
+      "versionNonce": 782685473
     },
     {
       "id": "K~2",
@@ -470,9 +475,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 1006736362
+      "versionNonce": 1952321919
     },
     {
       "id": "put",
@@ -504,9 +509,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
-      "versionNonce": 310863652
+      "versionNonce": 1643441014
     },
     {
       "id": "t8",
@@ -540,9 +545,9 @@
       "strokeWidth": 1,
       "text": "put(name, value)",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1772289678,
+      "versionNonce": 1566514833,
       "verticalAlign": "top"
     },
     {
@@ -577,9 +582,9 @@
       "strokeWidth": 1,
       "text": "v = the version now, 0 if none\nanother value is there, and the caller did\n  not say \"replace\"?  refuse: WouldReplace\nv = 0:  create. SSM lets one caller win.\n        The other one judges again\nv > 0:  write over it. SSM answers a version\n        not v + 1?  WriteRaced: somebody\n        wrote between. Mine is on top now,\n        theirs is in the SSM history",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 987987075,
+      "versionNonce": 590851391,
       "verticalAlign": "top"
     },
     {
@@ -616,9 +621,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1823058303
+      "versionNonce": 1216173420
     },
     {
       "id": "t11",
@@ -652,9 +657,9 @@
       "strokeWidth": 1,
       "text": "Two machines renew one token",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1601306898,
+      "versionNonce": 1893925175,
       "verticalAlign": "top"
     },
     {
@@ -689,9 +694,9 @@
       "strokeWidth": 1,
       "text": "A",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 462989648,
+      "versionNonce": 904003354,
       "verticalAlign": "top"
     },
     {
@@ -726,9 +731,9 @@
       "strokeWidth": 1,
       "text": "B",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1752855641,
+      "versionNonce": 872026349,
       "verticalAlign": "top"
     },
     {
@@ -769,9 +774,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1239028852
+      "versionNonce": 477014068
     },
     {
       "id": "t15",
@@ -805,9 +810,9 @@
       "strokeWidth": 1,
       "text": "A reads version 7",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 231868248,
+      "versionNonce": 1799640969,
       "verticalAlign": "top"
     },
     {
@@ -842,9 +847,9 @@
       "strokeWidth": 1,
       "text": "B reads version 7",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1274666015,
+      "versionNonce": 1716477474,
       "verticalAlign": "top"
     },
     {
@@ -879,9 +884,9 @@
       "strokeWidth": 1,
       "text": "B writes. SSM says 8",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1720404289,
+      "versionNonce": 1571490721,
       "verticalAlign": "top"
     },
     {
@@ -916,9 +921,9 @@
       "strokeWidth": 1,
       "text": "A writes. SSM says 9",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 349931891,
+      "versionNonce": 690867749,
       "verticalAlign": "top"
     },
     {
@@ -953,9 +958,9 @@
       "strokeWidth": 1,
       "text": "9 is not 8: WriteRaced",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1203885163,
+      "versionNonce": 644495269,
       "verticalAlign": "top"
     },
     {
@@ -990,9 +995,9 @@
       "strokeWidth": 1,
       "text": "Found, not stopped. A person or the app\ndecides which token is the good one.",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755801,
       "version": 1,
-      "versionNonce": 1007552734,
+      "versionNonce": 811146366,
       "verticalAlign": "top"
     },
     {
@@ -1029,9 +1034,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1888781846
+      "versionNonce": 1689860837
     },
     {
       "id": "t22",
@@ -1075,9 +1080,9 @@
       "strokeWidth": 1,
       "text": "How is an update kept safe?",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1409541425,
+      "versionNonce": 2084245329,
       "verticalAlign": "top"
     },
     {
@@ -1112,9 +1117,9 @@
       "strokeWidth": 1,
       "text": "PICKED   write, then look at the version number\n+        no second store\n-        it finds a lost race, after it happened\nINSTEAD  a version row in DynamoDB: two stores to keep in\n         step\nINSTEAD  a lock: a dead holder blocks every writer\nSWITCH   WriteRaced shows up, or two machines renew one\n         token on a schedule",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 491854195,
+      "versionNonce": 178338596,
       "verticalAlign": "top"
     },
     {
@@ -1149,9 +1154,9 @@
       "strokeWidth": 1,
       "text": "2. The key gate: one request",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1775289665,
+      "versionNonce": 615204772,
       "verticalAlign": "top"
     },
     {
@@ -1186,9 +1191,9 @@
       "strokeWidth": 1,
       "text": "Weaver reads web pages, so a page can give it orders. It holds a stand-in, and the real key joins the request after it has left Weaver.",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1190318436,
+      "versionNonce": 1027885606,
       "verticalAlign": "top"
     },
     {
@@ -1226,9 +1231,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 277903999
+      "versionNonce": 1496555393
     },
     {
       "id": "t27",
@@ -1262,9 +1267,9 @@
       "strokeWidth": 1,
       "text": "the request",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1364994574,
+      "versionNonce": 586287501,
       "verticalAlign": "top"
     },
     {
@@ -1299,9 +1304,9 @@
       "strokeWidth": 1,
       "text": "x-api-key: wsk_k3f...\nto api.exa.ai, through\nthe port of this role",
       "textAlign": "left",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 857556709,
+      "versionNonce": 1947009823,
       "verticalAlign": "top"
     },
     {
@@ -1343,9 +1348,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 976672944
+      "versionNonce": 1632189295
     },
     {
       "id": "t30",
@@ -1379,9 +1384,9 @@
       "strokeWidth": 1,
       "text": "find stand-ins",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 743686474,
+      "versionNonce": 590599532,
       "verticalAlign": "top"
     },
     {
@@ -1416,9 +1421,9 @@
       "strokeWidth": 1,
       "text": "in the headers, the\nquery, and a body of\n1 MB at most",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1788658937,
+      "versionNonce": 1445766440,
       "verticalAlign": "top"
     },
     {
@@ -1469,9 +1474,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 2011447394
+      "versionNonce": 1499620440
     },
     {
       "id": "q3",
@@ -1516,9 +1521,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 242539558
+      "versionNonce": 1271955081
     },
     {
       "id": "t34",
@@ -1552,9 +1557,9 @@
       "strokeWidth": 1,
       "text": "may it? for each one",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755802,
       "version": 1,
-      "versionNonce": 1415751771,
+      "versionNonce": 385928203,
       "verticalAlign": "top"
     },
     {
@@ -1589,9 +1594,9 @@
       "strokeWidth": 1,
       "text": "known. This role's port.\nThe address dialed AND the\nHost header are its vendor.\nHTTPS",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1936452178,
+      "versionNonce": 2111527234,
       "verticalAlign": "top"
     },
     {
@@ -1642,9 +1647,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 361927525
+      "versionNonce": 130056154
     },
     {
       "id": "q4",
@@ -1689,9 +1694,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1421089380
+      "versionNonce": 1614514996
     },
     {
       "id": "t38",
@@ -1725,9 +1730,9 @@
       "strokeWidth": 1,
       "text": "swap",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 830470624,
+      "versionNonce": 49470410,
       "verticalAlign": "top"
     },
     {
@@ -1762,9 +1767,9 @@
       "strokeWidth": 1,
       "text": "the real value in place\nof the stand-in, in all\nplaces it was found",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1478399355,
+      "versionNonce": 1751191573,
       "verticalAlign": "top"
     },
     {
@@ -1815,9 +1820,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 786010511
+      "versionNonce": 510407401
     },
     {
       "id": "q5",
@@ -1854,9 +1859,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1818535733
+      "versionNonce": 1685421348
     },
     {
       "id": "t42",
@@ -1890,9 +1895,9 @@
       "strokeWidth": 1,
       "text": "the vendor",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 923667947,
+      "versionNonce": 258376682,
       "verticalAlign": "top"
     },
     {
@@ -1927,9 +1932,9 @@
       "strokeWidth": 1,
       "text": "sees a normal request",
       "textAlign": "left",
-      "updated": 1798706597057,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1007762894,
+      "versionNonce": 72286174,
       "verticalAlign": "top"
     },
     {
@@ -1980,9 +1985,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 2059811811
+      "versionNonce": 1598344104
     },
     {
       "id": "n2-45",
@@ -2018,9 +2023,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 795050195
+      "versionNonce": 1302085421
     },
     {
       "id": "n3-46",
@@ -2056,9 +2061,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1942466636
+      "versionNonce": 553103460
     },
     {
       "id": "no",
@@ -2095,9 +2100,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 229644450
+      "versionNonce": 680515979
     },
     {
       "id": "t48",
@@ -2131,9 +2136,9 @@
       "strokeWidth": 1,
       "text": "403",
       "textAlign": "left",
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1339325330,
+      "versionNonce": 1016712553,
       "verticalAlign": "top"
     },
     {
@@ -2168,9 +2173,9 @@
       "strokeWidth": 1,
       "text": "nothing is sent. An audit\nline and an alert",
       "textAlign": "left",
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
-      "versionNonce": 1214902338,
+      "versionNonce": 306634252,
       "verticalAlign": "top"
     },
     {
@@ -2226,9 +2231,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 691221341
+      "versionNonce": 711080969
     },
     {
       "id": "yes",
@@ -2265,9 +2270,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 1861282079
+      "versionNonce": 661087806
     },
     {
       "id": "t52",
@@ -2301,9 +2306,9 @@
       "strokeWidth": 1,
       "text": "audit",
       "textAlign": "left",
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 2016758655,
+      "versionNonce": 866688893,
       "verticalAlign": "top"
     },
     {
@@ -2338,9 +2343,9 @@
       "strokeWidth": 1,
       "text": "one line: key, role, host,\npath. Never the value",
       "textAlign": "left",
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 322907915,
+      "versionNonce": 531124502,
       "verticalAlign": "top"
     },
     {
@@ -2391,9 +2396,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 916004283
+      "versionNonce": 1993468085
     },
     {
       "id": "t55",
@@ -2427,9 +2432,9 @@
       "strokeWidth": 1,
       "text": "The stand-in is made from the role and the name\nof the key, with a secret of the gate. A new start\ngives the same stand-in, and one role can not\nguess that of another.",
       "textAlign": "left",
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 691802649,
+      "versionNonce": 1393549940,
       "verticalAlign": "top"
     },
     {
@@ -2466,9 +2471,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 1143218871
+      "versionNonce": 408614267
     },
     {
       "id": "t57",
@@ -2512,9 +2517,9 @@
       "strokeWidth": 1,
       "text": "Where does the swap happen?",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 1698119184,
+      "versionNonce": 1001391841,
       "verticalAlign": "top"
     },
     {
@@ -2523,7 +2528,7 @@
       "x": 2220,
       "y": 933,
       "width": 564,
-      "height": 180,
+      "height": 202,
       "angle": 0,
       "autoResize": true,
       "backgroundColor": "transparent",
@@ -2540,18 +2545,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "PICKED   in a proxy on this Mac, that opens HTTPS for 13\n         hosts\n+        works for each client and each header\n-        the program must trust one more certificate\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox for each program: they cannot nest\nSWITCH   vendors pin certificates, or want signed\n         requests (my view)",
+      "originalText": "PICKED   in a proxy on this Mac, that opens HTTPS for 13\n         hosts\n+        works for each client, and each header that\n         holds the key as plain text\n-        the program must trust one more certificate\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox for each program: they cannot nest\nSWITCH   vendors pin certificates, or want signed\n         requests (my view)",
       "roughness": 1,
       "roundness": null,
       "seed": 244310570,
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "PICKED   in a proxy on this Mac, that opens HTTPS for 13\n         hosts\n+        works for each client and each header\n-        the program must trust one more certificate\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox for each program: they cannot nest\nSWITCH   vendors pin certificates, or want signed\n         requests (my view)",
+      "text": "PICKED   in a proxy on this Mac, that opens HTTPS for 13\n         hosts\n+        works for each client, and each header that\n         holds the key as plain text\n-        the program must trust one more certificate\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox for each program: they cannot nest\nSWITCH   vendors pin certificates, or want signed\n         requests (my view)",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 1585437950,
+      "versionNonce": 1461543913,
       "verticalAlign": "top"
     },
     {
@@ -2586,9 +2591,9 @@
       "strokeWidth": 1,
       "text": "What a bad page can try",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 66173809,
+      "versionNonce": 2079078446,
       "verticalAlign": "top"
     },
     {
@@ -2623,9 +2628,9 @@
       "strokeWidth": 1,
       "text": "it tries",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 846289119,
+      "versionNonce": 775710725,
       "verticalAlign": "top"
     },
     {
@@ -2660,9 +2665,9 @@
       "strokeWidth": 1,
       "text": "it gets",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 489446745,
+      "versionNonce": 1144081187,
       "verticalAlign": "top"
     },
     {
@@ -2703,9 +2708,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 1468737009
+      "versionNonce": 1557374829
     },
     {
       "id": "t63",
@@ -2739,9 +2744,9 @@
       "strokeWidth": 1,
       "text": "send the stand-in to its own server",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 1195127579,
+      "versionNonce": 652091004,
       "verticalAlign": "top"
     },
     {
@@ -2749,7 +2754,7 @@
       "type": "text",
       "x": 560,
       "y": 1418,
-      "width": 470,
+      "width": 560,
       "height": 25,
       "angle": 0,
       "autoResize": true,
@@ -2767,18 +2772,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "403. That host is not a vendor of this key",
+      "originalText": "HTTPS: it arrives, and is worth nothing. HTTP: 403",
       "roughness": 1,
       "roundness": null,
       "seed": 1717003075,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "403. That host is not a vendor of this key",
+      "text": "HTTPS: it arrives, and is worth nothing. HTTP: 403",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755804,
       "version": 1,
-      "versionNonce": 2140645854,
+      "versionNonce": 1084247925,
       "verticalAlign": "top"
     },
     {
@@ -2813,9 +2818,9 @@
       "strokeWidth": 1,
       "text": "use plain HTTP and lie in the Host header",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1297017323,
+      "versionNonce": 1519351673,
       "verticalAlign": "top"
     },
     {
@@ -2850,9 +2855,9 @@
       "strokeWidth": 1,
       "text": "403. Before 0.21.1 it got the real key",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1254780656,
+      "versionNonce": 1239828651,
       "verticalAlign": "top"
     },
     {
@@ -2887,9 +2892,9 @@
       "strokeWidth": 1,
       "text": "use the stand-in from another program",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 31826700,
+      "versionNonce": 2087076369,
       "verticalAlign": "top"
     },
     {
@@ -2897,7 +2902,7 @@
       "type": "text",
       "x": 560,
       "y": 1486,
-      "width": 358,
+      "width": 571,
       "height": 25,
       "angle": 0,
       "autoResize": true,
@@ -2915,18 +2920,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "403. It comes in on another port",
+      "originalText": "403 on its own port. On the port of Weaver it works",
       "roughness": 1,
       "roundness": null,
       "seed": 35643527,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "403. It comes in on another port",
+      "text": "403 on its own port. On the port of Weaver it works",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 499037869,
+      "versionNonce": 1665481389,
       "verticalAlign": "top"
     },
     {
@@ -2961,9 +2966,9 @@
       "strokeWidth": 1,
       "text": "ask for an address inside this network",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1402066591,
+      "versionNonce": 2026663119,
       "verticalAlign": "top"
     },
     {
@@ -2998,9 +3003,9 @@
       "strokeWidth": 1,
       "text": "refused: only public addresses, and the checked one is dialed",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1750680140,
+      "versionNonce": 187992353,
       "verticalAlign": "top"
     },
     {
@@ -3035,9 +3040,9 @@
       "strokeWidth": 1,
       "text": "spend much money at the right vendor",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 406635079,
+      "versionNonce": 1489453142,
       "verticalAlign": "top"
     },
     {
@@ -3072,9 +3077,9 @@
       "strokeWidth": 1,
       "text": "works. The gate does not count. The vendor's limit must",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 988348821,
+      "versionNonce": 1840439420,
       "verticalAlign": "top"
     },
     {
@@ -3109,9 +3114,9 @@
       "strokeWidth": 1,
       "text": "The bug that this page found",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1418489324,
+      "versionNonce": 1335638261,
       "verticalAlign": "top"
     },
     {
@@ -3146,9 +3151,9 @@
       "strokeWidth": 1,
       "text": "The gate asked the request for its host. The answer comes\nfrom the Host header, and the client writes that. Over HTTPS\nthe certificate would stop a wrong server. Over plain HTTP\nnothing did: any server that says \"Host: api.exa.ai\" got the\nkey. Now the gate looks at the address that it dials.\nThe rule: decide on what you do, not on what you are told.",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 591701914,
+      "versionNonce": 481251197,
       "verticalAlign": "top"
     },
     {
@@ -3183,9 +3188,9 @@
       "strokeWidth": 1,
       "text": "3. The audit: a change in the past must show",
       "textAlign": "left",
-      "updated": 1798706597059,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1196908641,
+      "versionNonce": 578041570,
       "verticalAlign": "top"
     },
     {
@@ -3220,9 +3225,9 @@
       "strokeWidth": 1,
       "text": "Each line carries the hash of the line before. Change a line, and its hash is wrong. Repair that hash, and the next line is wrong.",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 1716980740,
+      "versionNonce": 2077372554,
       "verticalAlign": "top"
     },
     {
@@ -3260,9 +3265,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755805,
       "version": 1,
-      "versionNonce": 313903719
+      "versionNonce": 1849178991
     },
     {
       "id": "t78",
@@ -3296,9 +3301,9 @@
       "strokeWidth": 1,
       "text": "use 1",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 568741802,
+      "versionNonce": 263258932,
       "verticalAlign": "top"
     },
     {
@@ -3333,9 +3338,9 @@
       "strokeWidth": 1,
       "text": "prev  \"\"\nhash  a1",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 1988848523,
+      "versionNonce": 2052955191,
       "verticalAlign": "top"
     },
     {
@@ -3377,9 +3382,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 1417954311
+      "versionNonce": 1912740367
     },
     {
       "id": "t81",
@@ -3413,9 +3418,9 @@
       "strokeWidth": 1,
       "text": "use 2",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 1135472067,
+      "versionNonce": 1814325448,
       "verticalAlign": "top"
     },
     {
@@ -3450,9 +3455,9 @@
       "strokeWidth": 1,
       "text": "prev  a1\nhash  b7",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 378394371,
+      "versionNonce": 91207222,
       "verticalAlign": "top"
     },
     {
@@ -3503,9 +3508,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 876313026
+      "versionNonce": 1664199444
     },
     {
       "id": "h2",
@@ -3542,9 +3547,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 2061330864
+      "versionNonce": 832148655
     },
     {
       "id": "t85",
@@ -3578,9 +3583,9 @@
       "strokeWidth": 1,
       "text": "use 3",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 1808589386,
+      "versionNonce": 1895917383,
       "verticalAlign": "top"
     },
     {
@@ -3615,9 +3620,9 @@
       "strokeWidth": 1,
       "text": "prev  b7\nhash  c4",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 781026943,
+      "versionNonce": 2033064563,
       "verticalAlign": "top"
     },
     {
@@ -3668,9 +3673,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 25002376
+      "versionNonce": 1058950510
     },
     {
       "id": "n4-88",
@@ -3706,9 +3711,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 1391378938
+      "versionNonce": 133890691
     },
     {
       "id": "t89",
@@ -3742,9 +3747,9 @@
       "strokeWidth": 1,
       "text": "hash = SHA-256 of prev and all fields of the line.\nNo secret in it: anybody can make a whole new chain.",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 56880289,
+      "versionNonce": 1721497276,
       "verticalAlign": "top"
     },
     {
@@ -3777,9 +3782,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 407063443
+      "versionNonce": 1099402305
     },
     {
       "id": "t91",
@@ -3813,9 +3818,9 @@
       "strokeWidth": 1,
       "text": "append(line), several processes",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
-      "versionNonce": 2002747864,
+      "versionNonce": 1157451207,
       "verticalAlign": "top"
     },
     {
@@ -3850,9 +3855,9 @@
       "strokeWidth": 1,
       "text": "take the lock of the file\nthe size is not the one I left?\n        read the last hash again\na half line at the end? start a new line\nwrite prev and hash, let go of the lock",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1054875299,
+      "versionNonce": 1066306677,
       "verticalAlign": "top"
     },
     {
@@ -3889,9 +3894,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 428047008
+      "versionNonce": 1163339644
     },
     {
       "id": "t94",
@@ -3925,9 +3930,9 @@
       "strokeWidth": 1,
       "text": "Before 0.22.0 each process kept its own last hash.\nautobrowse's file has 1,089 breaks in 9,689 lines\nfrom that. They stay, and are not attacks.",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1681241990,
+      "versionNonce": 589020083,
       "verticalAlign": "top"
     },
     {
@@ -3962,9 +3967,9 @@
       "strokeWidth": 1,
       "text": "What does the check see?",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 2137611525,
+      "versionNonce": 1504073343,
       "verticalAlign": "top"
     },
     {
@@ -3999,9 +4004,9 @@
       "strokeWidth": 1,
       "text": "done to the file",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1825337071,
+      "versionNonce": 1774063398,
       "verticalAlign": "top"
     },
     {
@@ -4036,9 +4041,9 @@
       "strokeWidth": 1,
       "text": "it shows",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 344291342,
+      "versionNonce": 137688432,
       "verticalAlign": "top"
     },
     {
@@ -4079,9 +4084,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 2047327748
+      "versionNonce": 373930991
     },
     {
       "id": "t99",
@@ -4115,9 +4120,9 @@
       "strokeWidth": 1,
       "text": "a line changed",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1951950133,
+      "versionNonce": 1341086371,
       "verticalAlign": "top"
     },
     {
@@ -4152,9 +4157,9 @@
       "strokeWidth": 1,
       "text": "yes",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1954746613,
+      "versionNonce": 248467374,
       "verticalAlign": "top"
     },
     {
@@ -4189,9 +4194,9 @@
       "strokeWidth": 1,
       "text": "a line taken out, or moved",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 241312541,
+      "versionNonce": 766845657,
       "verticalAlign": "top"
     },
     {
@@ -4226,9 +4231,9 @@
       "strokeWidth": 1,
       "text": "yes",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1367651926,
+      "versionNonce": 1773272469,
       "verticalAlign": "top"
     },
     {
@@ -4263,9 +4268,9 @@
       "strokeWidth": 1,
       "text": "a half line after a crash",
       "textAlign": "left",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1275193639,
+      "versionNonce": 726778334,
       "verticalAlign": "top"
     },
     {
@@ -4300,9 +4305,9 @@
       "strokeWidth": 1,
       "text": "yes",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 1764413417,
+      "versionNonce": 337073325,
       "verticalAlign": "top"
     },
     {
@@ -4337,9 +4342,9 @@
       "strokeWidth": 1,
       "text": "lines cut off the end",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755807,
       "version": 1,
-      "versionNonce": 845410350,
+      "versionNonce": 882286615,
       "verticalAlign": "top"
     },
     {
@@ -4374,9 +4379,9 @@
       "strokeWidth": 1,
       "text": "no",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 112274875,
+      "versionNonce": 105074253,
       "verticalAlign": "top"
     },
     {
@@ -4411,9 +4416,9 @@
       "strokeWidth": 1,
       "text": "the whole chain made again",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 2039309978,
+      "versionNonce": 1530909395,
       "verticalAlign": "top"
     },
     {
@@ -4448,9 +4453,9 @@
       "strokeWidth": 1,
       "text": "no",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 1027935876,
+      "versionNonce": 530516613,
       "verticalAlign": "top"
     },
     {
@@ -4485,9 +4490,9 @@
       "strokeWidth": 1,
       "text": "It counts the breaks, and says from which\nline the chain holds. So an old break does\nnot hide a new one.",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 274238889,
+      "versionNonce": 1976182370,
       "verticalAlign": "top"
     },
     {
@@ -4524,9 +4529,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 956788776
+      "versionNonce": 297102839
     },
     {
       "id": "t111",
@@ -4570,9 +4575,9 @@
       "strokeWidth": 1,
       "text": "How does an edit show?",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 104607070,
+      "versionNonce": 381851621,
       "verticalAlign": "top"
     },
     {
@@ -4607,9 +4612,9 @@
       "strokeWidth": 1,
       "text": "PICKED   a hash chain, and logins that are traps\n+        no key to keep\n-        somebody who can write the file can make a\n         new chain\nINSTEAD  a signature on each line: the one who reads\n         holds the key that signs\nSWITCH   the file must stand against its own writer:\n         then send the last hash off this Mac (my\n         view)",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 674152197,
+      "versionNonce": 133872129,
       "verticalAlign": "top"
     },
     {
@@ -4644,9 +4649,9 @@
       "strokeWidth": 1,
       "text": "4. Patterns",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 620041827,
+      "versionNonce": 1332699580,
       "verticalAlign": "top"
     },
     {
@@ -4683,9 +4688,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 681391944
+      "versionNonce": 125078943
     },
     {
       "id": "t115",
@@ -4719,9 +4724,9 @@
       "strokeWidth": 1,
       "text": "Check after the write",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 539574872,
+      "versionNonce": 870245623,
       "verticalAlign": "top"
     },
     {
@@ -4756,9 +4761,9 @@
       "strokeWidth": 1,
       "text": "No \"write if unchanged\"? Write, and compare the version\nthat comes back. You learn of the race.",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 1213928577,
+      "versionNonce": 33881453,
       "verticalAlign": "top"
     },
     {
@@ -4793,9 +4798,9 @@
       "strokeWidth": 1,
       "text": "env-store.ts",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 1362271346,
+      "versionNonce": 1954464139,
       "verticalAlign": "top"
     },
     {
@@ -4832,9 +4837,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 739416170
+      "versionNonce": 481378517
     },
     {
       "id": "t119",
@@ -4868,9 +4873,9 @@
       "strokeWidth": 1,
       "text": "Surrogate credential",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 185789420,
+      "versionNonce": 1216001345,
       "verticalAlign": "top"
     },
     {
@@ -4896,18 +4901,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "The program holds a word that means the key in one\nplace only. Stolen, it is worth nothing.",
+      "originalText": "The program holds a word that means the key in one\nplace only. Off this Mac it is worth nothing.",
       "roughness": 1,
       "roundness": null,
       "seed": 1696344812,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "The program holds a word that means the key in one\nplace only. Stolen, it is worth nothing.",
+      "text": "The program holds a word that means the key in one\nplace only. Off this Mac it is worth nothing.",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 1007153462,
+      "versionNonce": 646911716,
       "verticalAlign": "top"
     },
     {
@@ -4942,9 +4947,9 @@
       "strokeWidth": 1,
       "text": "gate/plan.ts, addon.py",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
-      "versionNonce": 1481353438,
+      "versionNonce": 115100368,
       "verticalAlign": "top"
     },
     {
@@ -4981,9 +4986,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 1323085909
+      "versionNonce": 452679029
     },
     {
       "id": "t123",
@@ -5017,9 +5022,9 @@
       "strokeWidth": 1,
       "text": "Check what you use",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 136381245,
+      "versionNonce": 578416764,
       "verticalAlign": "top"
     },
     {
@@ -5054,9 +5059,9 @@
       "strokeWidth": 1,
       "text": "Name and address are checked, and the checked address\nis the one dialed. A second lookup could differ.",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 1600871987,
+      "versionNonce": 1211297761,
       "verticalAlign": "top"
     },
     {
@@ -5091,9 +5096,9 @@
       "strokeWidth": 1,
       "text": "addon.py",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 446237851,
+      "versionNonce": 1057786538,
       "verticalAlign": "top"
     },
     {
@@ -5130,9 +5135,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 1160892417
+      "versionNonce": 10555375
     },
     {
       "id": "t127",
@@ -5166,9 +5171,9 @@
       "strokeWidth": 1,
       "text": "Hash chain",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 712836331,
+      "versionNonce": 2014473871,
       "verticalAlign": "top"
     },
     {
@@ -5203,9 +5208,9 @@
       "strokeWidth": 1,
       "text": "Each line vouches for all lines before it.",
       "textAlign": "left",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 734537097,
+      "versionNonce": 1792171044,
       "verticalAlign": "top"
     },
     {
@@ -5240,9 +5245,9 @@
       "strokeWidth": 1,
       "text": "chain.ts",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 1709807816,
+      "versionNonce": 353751311,
       "verticalAlign": "top"
     },
     {
@@ -5279,9 +5284,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 1015506149
+      "versionNonce": 1097508764
     },
     {
       "id": "t131",
@@ -5315,9 +5320,9 @@
       "strokeWidth": 1,
       "text": "Short lock on a file",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 31383217,
+      "versionNonce": 1488922621,
       "verticalAlign": "top"
     },
     {
@@ -5325,7 +5330,7 @@
       "type": "text",
       "x": 62,
       "y": 2453,
-      "width": 504,
+      "width": 524,
       "height": 45,
       "angle": 0,
       "autoResize": true,
@@ -5343,18 +5348,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "Held for one append. A lock older than 10 s may be\ntaken over.",
+      "originalText": "Held for one append. After 10 s with no sign of life\nit may be taken over.",
       "roughness": 1,
       "roundness": null,
       "seed": 1712198475,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "Held for one append. A lock older than 10 s may be\ntaken over.",
+      "text": "Held for one append. After 10 s with no sign of life\nit may be taken over.",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 2143637893,
+      "versionNonce": 1797564133,
       "verticalAlign": "top"
     },
     {
@@ -5389,9 +5394,9 @@
       "strokeWidth": 1,
       "text": "file-write.ts",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 399517907,
+      "versionNonce": 1468146120,
       "verticalAlign": "top"
     },
     {
@@ -5426,9 +5431,9 @@
       "strokeWidth": 1,
       "text": "5. Ask yourself",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 846631860,
+      "versionNonce": 1169749234,
       "verticalAlign": "top"
     },
     {
@@ -5463,9 +5468,9 @@
       "strokeWidth": 1,
       "text": "The answers are at the end of Tables.",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 1576440816,
+      "versionNonce": 1223687093,
       "verticalAlign": "top"
     },
     {
@@ -5500,9 +5505,9 @@
       "strokeWidth": 1,
       "text": "1. Two machines renew one token at the same moment. What happens?\n2. Why is a hash chain not proof against its own writer?\n3. The key gate dies. What does Weaver see?",
       "textAlign": "left",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
-      "versionNonce": 733955464,
+      "versionNonce": 22659864,
       "verticalAlign": "top"
     },
     {
@@ -5539,7 +5544,7 @@
       "strokeWidth": 1,
       "text": "Value, in SSM\nname: EXA_API_KEY\nvalue\nversion: counts up by 1\nexpires",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
       "versionNonce": 415175488,
       "verticalAlign": "top"
@@ -5578,7 +5583,7 @@
       "strokeWidth": 1,
       "text": "Key, one row\naddress: exa@weaver\nowner, purposes\nenv: its names in env files\nstatus: live, spent, revoked",
       "textAlign": "left",
-      "updated": 1798706597055,
+      "updated": 1798707755800,
       "version": 1,
       "versionNonce": 1262110105,
       "verticalAlign": "top"
@@ -5615,7 +5620,7 @@
       "strokeWidth": 1,
       "text": "1",
       "textAlign": "center",
-      "updated": 1798706597055,
+      "updated": 1798707755801,
       "version": 1,
       "versionNonce": 96650965,
       "verticalAlign": "middle"
@@ -5652,7 +5657,7 @@
       "strokeWidth": 1,
       "text": "A",
       "textAlign": "center",
-      "updated": 1798706597056,
+      "updated": 1798707755802,
       "version": 1,
       "versionNonce": 1830022404,
       "verticalAlign": "middle"
@@ -5689,7 +5694,7 @@
       "strokeWidth": 1,
       "text": "2",
       "textAlign": "center",
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
       "versionNonce": 1488790872,
       "verticalAlign": "middle"
@@ -5726,7 +5731,7 @@
       "strokeWidth": 1,
       "text": "3",
       "textAlign": "center",
-      "updated": 1798706597058,
+      "updated": 1798707755803,
       "version": 1,
       "versionNonce": 96778412,
       "verticalAlign": "middle"
@@ -5763,7 +5768,7 @@
       "strokeWidth": 1,
       "text": "one no",
       "textAlign": "center",
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
       "versionNonce": 1447621150,
       "verticalAlign": "middle"
@@ -5800,7 +5805,7 @@
       "strokeWidth": 1,
       "text": "B",
       "textAlign": "center",
-      "updated": 1798706597058,
+      "updated": 1798707755804,
       "version": 1,
       "versionNonce": 993975591,
       "verticalAlign": "middle"
@@ -5837,7 +5842,7 @@
       "strokeWidth": 1,
       "text": "4",
       "textAlign": "center",
-      "updated": 1798706597060,
+      "updated": 1798707755806,
       "version": 1,
       "versionNonce": 38417509,
       "verticalAlign": "middle"
@@ -5874,7 +5879,7 @@
       "strokeWidth": 1,
       "text": "5",
       "textAlign": "center",
-      "updated": 1798706597060,
+      "updated": 1798707755807,
       "version": 1,
       "versionNonce": 1331990070,
       "verticalAlign": "middle"
@@ -5911,7 +5916,7 @@
       "strokeWidth": 1,
       "text": "C",
       "textAlign": "center",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
       "versionNonce": 902619295,
       "verticalAlign": "middle"
@@ -5948,7 +5953,7 @@
       "strokeWidth": 1,
       "text": "1",
       "textAlign": "center",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
       "versionNonce": 302573846,
       "verticalAlign": "middle"
@@ -5985,7 +5990,7 @@
       "strokeWidth": 1,
       "text": "2",
       "textAlign": "center",
-      "updated": 1798706597061,
+      "updated": 1798707755808,
       "version": 1,
       "versionNonce": 946801535,
       "verticalAlign": "middle"
@@ -6022,7 +6027,7 @@
       "strokeWidth": 1,
       "text": "3",
       "textAlign": "center",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
       "versionNonce": 274962339,
       "verticalAlign": "middle"
@@ -6059,7 +6064,7 @@
       "strokeWidth": 1,
       "text": "4",
       "textAlign": "center",
-      "updated": 1798706597061,
+      "updated": 1798707755809,
       "version": 1,
       "versionNonce": 2135051410,
       "verticalAlign": "middle"
@@ -6096,7 +6101,7 @@
       "strokeWidth": 1,
       "text": "5",
       "textAlign": "center",
-      "updated": 1798706597062,
+      "updated": 1798707755809,
       "version": 1,
       "versionNonce": 228341926,
       "verticalAlign": "middle"

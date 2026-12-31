@@ -38,13 +38,13 @@ dot(2, 315, B - 24); dot(3, 1165, B - 24)
 box('no', 850, B + 260, '403', 'nothing is sent. An audit\nline and an alert', width=345, height=120); arrow('q3', 'no', 'one no')
 box('yes', 1275, B + 260, 'audit', 'one line: key, role, host,\npath. Never the value', width=345, height=120); arrow('q4', 'yes')
 text(0, B + 250, 'The stand-in is made from the role and the name\nof the key, with a secret of the gate. A new start\ngives the same stand-in, and one role can not\nguess that of another.', 18)
-yb = choice('B', 2160, B, 'Where does the swap happen?', 'in a proxy on this Mac, that opens HTTPS for 13 hosts', 'works for each client and each header', 'the program must trust one more certificate', ['a gateway address: each client must be told', 'a sandbox for each program: they cannot nest'], 'vendors pin certificates, or want signed requests (my view)', width=640)
+yb = choice('B', 2160, B, 'Where does the swap happen?', 'in a proxy on this Mac, that opens HTTPS for 13 hosts', 'works for each client, and each header that holds the key as plain text', 'the program must trust one more certificate', ['a gateway address: each client must be told', 'a sandbox for each program: they cannot nest'], 'vendors pin certificates, or want signed requests (my view)', width=640)
 C = max(B + 430, yb + 30)
 text(0, C, 'What a bad page can try', 24)
 cr = table(0, C + 46, [560, 720], [
- ('send the stand-in to its own server', '403. That host is not a vendor of this key'),
+ ('send the stand-in to its own server', 'HTTPS: it arrives, and is worth nothing. HTTP: 403'),
  ('use plain HTTP and lie in the Host header', '403. Before 0.21.1 it got the real key'),
- ('use the stand-in from another program', '403. It comes in on another port'),
+ ('use the stand-in from another program', '403 on its own port. On the port of Weaver it works'),
  ('ask for an address inside this network', 'refused: only public addresses, and the checked one is dialed'),
  ('spend much money at the right vendor', 'works. The gate does not count. The vendor\'s limit must')], ('it tries', 'it gets'))
 text(1440, C, 'The bug that this page found', 24)
@@ -71,10 +71,10 @@ yc = choice('C', 2220, D - 20, 'How does an edit show?', 'a hash chain, and logi
 Y = max(b3 + 90, ct + 90, yc, D + 260) + 60
 head(Y, '4. Patterns')
 P = [('Check after the write', 'No "write if unchanged"? Write, and compare the version\nthat comes back. You learn of the race.', 'env-store.ts'),
- ('Surrogate credential', 'The program holds a word that means the key in one\nplace only. Stolen, it is worth nothing.', 'gate/plan.ts, addon.py'),
+ ('Surrogate credential', 'The program holds a word that means the key in one\nplace only. Off this Mac it is worth nothing.', 'gate/plan.ts, addon.py'),
  ('Check what you use', 'Name and address are checked, and the checked address\nis the one dialed. A second lookup could differ.', 'addon.py'),
  ('Hash chain', 'Each line vouches for all lines before it.', 'chain.ts'),
- ('Short lock on a file', 'Held for one append. A lock older than 10 s may be\ntaken over.', 'file-write.ts')]
+ ('Short lock on a file', 'Held for one append. After 10 s with no sign of life\nit may be taken over.', 'file-write.ts')]
 Y = patterns(Y + 80, P) + 20
 head(Y, '5. Ask yourself', 'The answers are at the end of Tables.')
 text(0, Y + 90, '1. Two machines renew one token at the same moment. What happens?\n2. Why is a hash chain not proof against its own writer?\n3. The key gate dies. What does Weaver see?', 22)

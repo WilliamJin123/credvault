@@ -8,7 +8,7 @@
       "type": "text",
       "x": 0,
       "y": -60,
-      "width": 1169,
+      "width": 1331,
       "height": 22,
       "angle": 0,
       "autoResize": true,
@@ -47,6 +47,11 @@
               103,
               116,
               "#page=37ebdac7-d985-4d57-bc68-5cd76f5cd7ca"
+            ],
+            [
+              121,
+              132,
+              "#page=aed4a0ae-0ab6-412f-865a-596584a3b5d6"
             ]
           ]
         }
@@ -62,18 +67,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers",
+      "originalText": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers     Next: Canon",
       "roughness": 1,
       "roundness": null,
       "seed": 1599068011,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers",
+      "text": "Credvault:     Main diagram     One login edit     Values, the key gate, the audit     Tables          Before: Peers     Next: Canon",
       "textAlign": "left",
-      "updated": 1798706453919,
+      "updated": 1798707751371,
       "version": 1,
-      "versionNonce": 221394466,
+      "versionNonce": 1351174602,
       "verticalAlign": "top"
     },
     {
@@ -108,9 +113,9 @@
       "strokeWidth": 1,
       "text": "credvault: logins and keys that programs use and nobody reads",
       "textAlign": "left",
-      "updated": 1798706453919,
+      "updated": 1798707751371,
       "version": 1,
-      "versionNonce": 1266776621,
+      "versionNonce": 457537242,
       "verticalAlign": "top"
     },
     {
@@ -145,9 +150,9 @@
       "strokeWidth": 1,
       "text": "A library inside each app, and one small process, the key gate. For the apps of one person on a few machines. Each part shows only what it promises.",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751371,
       "version": 1,
-      "versionNonce": 220915351,
+      "versionNonce": 1372324660,
       "verticalAlign": "top"
     },
     {
@@ -182,9 +187,9 @@
       "strokeWidth": 1,
       "text": "It must",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751371,
       "version": 1,
-      "versionNonce": 61409930,
+      "versionNonce": 1778958401,
       "verticalAlign": "top"
     },
     {
@@ -219,9 +224,9 @@
       "strokeWidth": 1,
       "text": "1. give a login, also when S3 is down\n2. take a change, and send it later if it must\n3. keep API keys and tokens, with their end dates\n4. go back to an older login, or an older file\n5. let a program use a key that it cannot read",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751371,
       "version": 1,
-      "versionNonce": 1473561010,
+      "versionNonce": 1496181957,
       "verticalAlign": "top"
     },
     {
@@ -256,9 +261,9 @@
       "strokeWidth": 1,
       "text": "It must hold",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751371,
       "version": 1,
-      "versionNonce": 2004050502,
+      "versionNonce": 613968431,
       "verticalAlign": "top"
     },
     {
@@ -293,9 +298,9 @@
       "strokeWidth": 1,
       "text": "- a change is on this disk before it is sent\n- S3 is written only over the copy that was read\n- a change of several logins lands whole, or not\n- no save touches a login that no change names\n- a listing shows names, never a secret",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 1389213924,
+      "versionNonce": 1511257679,
       "verticalAlign": "top"
     },
     {
@@ -330,9 +335,9 @@
       "strokeWidth": 1,
       "text": "Entities",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 962399545,
+      "versionNonce": 1125392507,
       "verticalAlign": "top"
     },
     {
@@ -367,9 +372,9 @@
       "strokeWidth": 1,
       "text": "Login      one account: password, codes, passkeys\nLogin file all logins and their history\nEdit       a change: what was, what is now\nValue      a named secret, in SSM\nKey        an API key: owner, purpose, status\nUse        one line for each use of a secret",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 1380518259,
+      "versionNonce": 960559680,
       "verticalAlign": "top"
     },
     {
@@ -404,9 +409,9 @@
       "strokeWidth": 1,
       "text": "Load",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 362875389,
+      "versionNonce": 1947163676,
       "verticalAlign": "top"
     },
     {
@@ -441,9 +446,9 @@
       "strokeWidth": 1,
       "text": "about 850 logins, one file of 57 KB\n3 to 11 saves a day\nabout 130 uses of a secret a day\n51 keys on 13 hosts behind the gate\na check with S3: 72 ms",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 862776553,
+      "versionNonce": 1389611327,
       "verticalAlign": "top"
     },
     {
@@ -481,9 +486,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "dashed",
       "strokeWidth": 1,
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 1084179404
+      "versionNonce": 1541913594
     },
     {
       "id": "out",
@@ -520,9 +525,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "dashed",
       "strokeWidth": 1,
-      "updated": 1798706453921,
+      "updated": 1798707751372,
       "version": 1,
-      "versionNonce": 859207553
+      "versionNonce": 515335983
     },
     {
       "id": "app",
@@ -564,9 +569,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 304747203
+      "versionNonce": 1013203186
     },
     {
       "id": "app~1",
@@ -599,9 +604,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 1666546564
+      "versionNonce": 2055315376
     },
     {
       "id": "app~2",
@@ -772,9 +777,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 689248176
+      "versionNonce": 959230975
     },
     {
       "id": "t14",
@@ -808,9 +813,9 @@
       "strokeWidth": 1,
       "text": "Signs in to sites. It calls\nthe library, in its own\nprocess. No server.",
       "textAlign": "left",
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 1962714237,
+      "versionNonce": 633878732,
       "verticalAlign": "top"
     },
     {
@@ -848,9 +853,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 440142735
+      "versionNonce": 2081401537
     },
     {
       "id": "t16",
@@ -884,9 +889,9 @@
       "strokeWidth": 1,
       "text": "What the library does",
       "textAlign": "left",
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 2052171561,
+      "versionNonce": 168111281,
       "verticalAlign": "top"
     },
     {
@@ -921,9 +926,9 @@
       "strokeWidth": 1,
       "text": "Functions, not a service.",
       "textAlign": "left",
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 77300425,
+      "versionNonce": 897677118,
       "verticalAlign": "top"
     },
     {
@@ -958,9 +963,9 @@
       "strokeWidth": 1,
       "text": "PRE",
       "textAlign": "left",
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 1906067998,
+      "versionNonce": 1991466130,
       "verticalAlign": "top"
     },
     {
@@ -995,9 +1000,9 @@
       "strokeWidth": 1,
       "text": "AFTER",
       "textAlign": "left",
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
-      "versionNonce": 99354593,
+      "versionNonce": 1370581285,
       "verticalAlign": "top"
     },
     {
@@ -1035,9 +1040,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453921,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 933610375
+      "versionNonce": 155146332
     },
     {
       "id": "t21",
@@ -1071,9 +1076,9 @@
       "strokeWidth": 1,
       "text": "read a login",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 917018377,
+      "versionNonce": 2104296523,
       "verticalAlign": "top"
     },
     {
@@ -1108,9 +1113,9 @@
       "strokeWidth": 1,
       "text": "a copy is here, or S3 answers",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 1569356217,
+      "versionNonce": 509389268,
       "verticalAlign": "top"
     },
     {
@@ -1145,9 +1150,9 @@
       "strokeWidth": 1,
       "text": "the newest one that S3 gave in 3 s",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 1321582155,
+      "versionNonce": 796450712,
       "verticalAlign": "top"
     },
     {
@@ -1185,9 +1190,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 1725341931
+      "versionNonce": 943344658
     },
     {
       "id": "t25",
@@ -1221,9 +1226,9 @@
       "strokeWidth": 1,
       "text": "change a login",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 252590414,
+      "versionNonce": 1455036803,
       "verticalAlign": "top"
     },
     {
@@ -1258,9 +1263,9 @@
       "strokeWidth": 1,
       "text": "it says what it had read",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 577676695,
+      "versionNonce": 778163073,
       "verticalAlign": "top"
     },
     {
@@ -1295,9 +1300,9 @@
       "strokeWidth": 1,
       "text": "kept here. In S3 now, or later",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 1682726290,
+      "versionNonce": 151905763,
       "verticalAlign": "top"
     },
     {
@@ -1330,9 +1335,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 668421315
+      "versionNonce": 883232295
     },
     {
       "id": "t29",
@@ -1366,9 +1371,9 @@
       "strokeWidth": 1,
       "text": "go back",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 1133063013,
+      "versionNonce": 1207462900,
       "verticalAlign": "top"
     },
     {
@@ -1403,9 +1408,9 @@
       "strokeWidth": 1,
       "text": "one of the last 100 states",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 1179235227,
+      "versionNonce": 2055094034,
       "verticalAlign": "top"
     },
     {
@@ -1440,9 +1445,9 @@
       "strokeWidth": 1,
       "text": "that one is the login again",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751374,
       "version": 1,
-      "versionNonce": 210875154,
+      "versionNonce": 1901411993,
       "verticalAlign": "top"
     },
     {
@@ -1480,9 +1485,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453922,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 354580159
+      "versionNonce": 1261040768
     },
     {
       "id": "t33",
@@ -1516,9 +1521,9 @@
       "strokeWidth": 1,
       "text": "store a value",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 1472315804,
+      "versionNonce": 1489273029,
       "verticalAlign": "top"
     },
     {
@@ -1553,9 +1558,9 @@
       "strokeWidth": 1,
       "text": "the name is free, or \"replace\"",
       "textAlign": "left",
-      "updated": 1798706453922,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 1206404106,
+      "versionNonce": 1261487025,
       "verticalAlign": "top"
     },
     {
@@ -1590,9 +1595,9 @@
       "strokeWidth": 1,
       "text": "here and in SSM",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 814988097,
+      "versionNonce": 280157190,
       "verticalAlign": "top"
     },
     {
@@ -1630,9 +1635,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 626444708
+      "versionNonce": 635952636
     },
     {
       "id": "t37",
@@ -1666,9 +1671,9 @@
       "strokeWidth": 1,
       "text": "record a use",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 372857095,
+      "versionNonce": 2049314718,
       "verticalAlign": "top"
     },
     {
@@ -1703,9 +1708,9 @@
       "strokeWidth": 1,
       "text": "a secret went somewhere",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 1024780828,
+      "versionNonce": 1201397808,
       "verticalAlign": "top"
     },
     {
@@ -1740,9 +1745,9 @@
       "strokeWidth": 1,
       "text": "one line, tied to the line before",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 446806371,
+      "versionNonce": 306633823,
       "verticalAlign": "top"
     },
     {
@@ -1780,9 +1785,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 1793074074
+      "versionNonce": 817298634
     },
     {
       "id": "t41",
@@ -1816,9 +1821,9 @@
       "strokeWidth": 1,
       "text": "read a trap",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 1058187934,
+      "versionNonce": 81113420,
       "verticalAlign": "top"
     },
     {
@@ -1853,9 +1858,9 @@
       "strokeWidth": 1,
       "text": "a login nobody should use",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 1685872995,
+      "versionNonce": 1250084605,
       "verticalAlign": "top"
     },
     {
@@ -1890,9 +1895,9 @@
       "strokeWidth": 1,
       "text": "a line, an alert, and an error",
       "textAlign": "left",
-      "updated": 1798706453923,
+      "updated": 1798707751375,
       "version": 1,
-      "versionNonce": 2017244230,
+      "versionNonce": 111057809,
       "verticalAlign": "top"
     },
     {
@@ -1943,9 +1948,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 1825373153
+      "versionNonce": 350055089
     },
     {
       "id": "dir",
@@ -1995,9 +2000,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 717756796
+      "versionNonce": 1170665135
     },
     {
       "id": "dir~1",
@@ -2064,9 +2069,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 223837078
+      "versionNonce": 63854245
     },
     {
       "id": "dir~2",
@@ -2113,9 +2118,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 391655777
+      "versionNonce": 781115089
     },
     {
       "id": "get-dir",
@@ -2171,9 +2176,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 2137867978
+      "versionNonce": 986369327
     },
     {
       "id": "put-dir",
@@ -2229,9 +2234,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 697794947
+      "versionNonce": 1821278961
     },
     {
       "id": "t48",
@@ -2265,9 +2270,9 @@
       "strokeWidth": 1,
       "text": "All logins, and the changes\nthat wait. The key to open it\nis in the Mac's Keychain.",
       "textAlign": "left",
-      "updated": 1798706453924,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 180252856,
+      "versionNonce": 288056718,
       "verticalAlign": "top"
     },
     {
@@ -2304,9 +2309,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751376,
       "version": 1,
-      "versionNonce": 431053685
+      "versionNonce": 1764164905
     },
     {
       "id": "s3",
@@ -2348,9 +2353,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 629529965
+      "versionNonce": 1947569944
     },
     {
       "id": "s3~1",
@@ -2427,9 +2432,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1923556765
+      "versionNonce": 161371945
     },
     {
       "id": "s3~2",
@@ -2462,9 +2467,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1441311237
+      "versionNonce": 879710611
     },
     {
       "id": "s3~3",
@@ -2511,9 +2516,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 633833221
+      "versionNonce": 522634565
     },
     {
       "id": "s3~4",
@@ -2582,9 +2587,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1795964982
+      "versionNonce": 1603333865
     },
     {
       "id": "s3~5",
@@ -2631,9 +2636,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1690260820
+      "versionNonce": 184319124
     },
     {
       "id": "dir-s3",
@@ -2683,9 +2688,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1384861882
+      "versionNonce": 875871682
     },
     {
       "id": "t52",
@@ -2719,9 +2724,9 @@
       "strokeWidth": 1,
       "text": "Written only if nobody\nelse changed it.",
       "textAlign": "left",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1266351098,
+      "versionNonce": 705999913,
       "verticalAlign": "top"
     },
     {
@@ -2758,9 +2763,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 776271215
+      "versionNonce": 459801354
     },
     {
       "id": "t54",
@@ -2794,9 +2799,9 @@
       "strokeWidth": 1,
       "text": "The logins and their\nhistory, 57 KB.",
       "textAlign": "left",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1945072941,
+      "versionNonce": 1314203390,
       "verticalAlign": "top"
     },
     {
@@ -2839,9 +2844,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1119754558
+      "versionNonce": 1937316172
     },
     {
       "id": "ssm~1",
@@ -2875,9 +2880,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1215464434
+      "versionNonce": 520434500
     },
     {
       "id": "ssm~2",
@@ -2954,9 +2959,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 402825509
+      "versionNonce": 1184305749
     },
     {
       "id": "ssm~3",
@@ -3003,9 +3008,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1865624958
+      "versionNonce": 821928402
     },
     {
       "id": "val-ssm",
@@ -3061,9 +3066,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1207975294
+      "versionNonce": 1169011047
     },
     {
       "id": "mD-57",
@@ -3099,9 +3104,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 1097755596
+      "versionNonce": 30763753
     },
     {
       "id": "t58",
@@ -3135,9 +3140,9 @@
       "strokeWidth": 1,
       "text": "Keys and tokens, one\nvalue for each name.",
       "textAlign": "left",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
-      "versionNonce": 2059589863,
+      "versionNonce": 2087461232,
       "verticalAlign": "top"
     },
     {
@@ -3184,9 +3189,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 2119004043
+      "versionNonce": 73965555
     },
     {
       "id": "aud~1",
@@ -3220,9 +3225,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 824843883
+      "versionNonce": 1756660513
     },
     {
       "id": "aud~2",
@@ -3269,9 +3274,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1894189183
+      "versionNonce": 1451980916
     },
     {
       "id": "aud~3",
@@ -3318,9 +3323,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1402640676
+      "versionNonce": 1552076741
     },
     {
       "id": "aud~4",
@@ -3367,9 +3372,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 230932061
+      "versionNonce": 1186077337
     },
     {
       "id": "aud~5",
@@ -3416,9 +3421,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1731746674
+      "versionNonce": 1881877972
     },
     {
       "id": "aud~6",
@@ -3465,9 +3470,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1326351435
+      "versionNonce": 65778538
     },
     {
       "id": "use-aud",
@@ -3523,9 +3528,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1472336127
+      "versionNonce": 1581280347
     },
     {
       "id": "trap-aud",
@@ -3581,9 +3586,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1679295737
+      "versionNonce": 695547113
     },
     {
       "id": "t62",
@@ -3617,9 +3622,9 @@
       "strokeWidth": 1,
       "text": "Names and pages, never\na value.",
       "textAlign": "left",
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 894891533,
+      "versionNonce": 1832592180,
       "verticalAlign": "top"
     },
     {
@@ -3654,9 +3659,9 @@
       "strokeWidth": 1,
       "text": "The key gate: a program uses a key that it does not have",
       "textAlign": "left",
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 796357884,
+      "versionNonce": 1064168694,
       "verticalAlign": "top"
     },
     {
@@ -3699,9 +3704,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1075834548
+      "versionNonce": 2010827631
     },
     {
       "id": "wv~1",
@@ -3735,9 +3740,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 128566481
+      "versionNonce": 2108861328
     },
     {
       "id": "wv~2",
@@ -3784,9 +3789,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 114931330
+      "versionNonce": 1810211779
     },
     {
       "id": "wv~3",
@@ -3819,9 +3824,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1181452430
+      "versionNonce": 1118805417
     },
     {
       "id": "wv~4",
@@ -3854,9 +3859,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1230232339
+      "versionNonce": 412096099
     },
     {
       "id": "wv~5",
@@ -3889,9 +3894,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1597822112
+      "versionNonce": 409285252
     },
     {
       "id": "wv~6",
@@ -3952,9 +3957,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 390872834
+      "versionNonce": 1640164546
     },
     {
       "id": "stand",
@@ -4000,9 +4005,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 436122787
+      "versionNonce": 1597333581
     },
     {
       "id": "stand~1",
@@ -4035,9 +4040,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 558622047
+      "versionNonce": 1854442912
     },
     {
       "id": "stand~2",
@@ -4070,9 +4075,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 935159838
+      "versionNonce": 778383935
     },
     {
       "id": "stand~3",
@@ -4123,9 +4128,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1839606518
+      "versionNonce": 2071656567
     },
     {
       "id": "stand~4",
@@ -4172,9 +4177,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 2136529994
+      "versionNonce": 1233471801
     },
     {
       "id": "g",
@@ -4224,9 +4229,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 325995523
+      "versionNonce": 2142889882
     },
     {
       "id": "g~1",
@@ -4260,9 +4265,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 913908340
+      "versionNonce": 1944913803
     },
     {
       "id": "g~2",
@@ -4296,9 +4301,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1955226628
+      "versionNonce": 1536037551
     },
     {
       "id": "g~3",
@@ -4345,9 +4350,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1607555642
+      "versionNonce": 1028498730
     },
     {
       "id": "g~4",
@@ -4394,9 +4399,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1791843715
+      "versionNonce": 2121300529
     },
     {
       "id": "g~5",
@@ -4443,9 +4448,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1436620481
+      "versionNonce": 530640313
     },
     {
       "id": "swap",
@@ -4494,9 +4499,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 1957032855
+      "versionNonce": 163876560
     },
     {
       "id": "ven",
@@ -4538,9 +4543,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 116192591
+      "versionNonce": 930411842
     },
     {
       "id": "ven~1",
@@ -4607,9 +4612,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 209771005
+      "versionNonce": 603701050
     },
     {
       "id": "ven~2",
@@ -4676,9 +4681,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
-      "versionNonce": 2074531299
+      "versionNonce": 1927208140
     },
     {
       "id": "wv-stand",
@@ -4728,9 +4733,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 744952758
+      "versionNonce": 640805358
     },
     {
       "id": "stand-g",
@@ -4785,9 +4790,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1275762743
+      "versionNonce": 1138625326
     },
     {
       "id": "g-swap",
@@ -4842,9 +4847,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 2114449468
+      "versionNonce": 1548627571
     },
     {
       "id": "swap-ven",
@@ -4899,9 +4904,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 2133071258
+      "versionNonce": 1848247779
     },
     {
       "id": "mC-73",
@@ -4937,9 +4942,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1400537764
+      "versionNonce": 514624857
     },
     {
       "id": "no",
@@ -4981,9 +4986,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 696079114
+      "versionNonce": 1483214417
     },
     {
       "id": "no~1",
@@ -5030,9 +5035,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 857438866
+      "versionNonce": 987930616
     },
     {
       "id": "no~2",
@@ -5109,9 +5114,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 150890021
+      "versionNonce": 919120552
     },
     {
       "id": "no~3",
@@ -5176,9 +5181,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1463863513
+      "versionNonce": 1773461963
     },
     {
       "id": "no~4",
@@ -5225,9 +5230,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 438034059
+      "versionNonce": 942690766
     },
     {
       "id": "g-no",
@@ -5283,9 +5288,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1799005004
+      "versionNonce": 1345865475
     },
     {
       "id": "t76",
@@ -5319,9 +5324,9 @@
       "strokeWidth": 1,
       "text": "A model that reads web pages.\nA page could tell it to send its\nkeys away.",
       "textAlign": "left",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1536405077,
+      "versionNonce": 686094209,
       "verticalAlign": "top"
     },
     {
@@ -5347,18 +5352,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "wsk_... in place of the\nkey. Worth nothing\nanywhere else.",
+      "originalText": "wsk_... in place of the\nkey. Worth nothing\noff this Mac.",
       "roughness": 1,
       "roundness": null,
       "seed": 769507601,
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "wsk_... in place of the\nkey. Worth nothing\nanywhere else.",
+      "text": "wsk_... in place of the\nkey. Worth nothing\noff this Mac.",
       "textAlign": "left",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1470336718,
+      "versionNonce": 1662533943,
       "verticalAlign": "top"
     },
     {
@@ -5393,9 +5398,9 @@
       "strokeWidth": 1,
       "text": "This stand-in, this program,\nthis host, and HTTPS.\nA no: nothing is sent.",
       "textAlign": "left",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1012073056,
+      "versionNonce": 765597644,
       "verticalAlign": "top"
     },
     {
@@ -5430,9 +5435,9 @@
       "strokeWidth": 1,
       "text": "The gate holds the keys in memory. It opens the\nencrypted traffic only for 13 hosts of vendors, so\nthe program must trust its certificate.",
       "textAlign": "left",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
-      "versionNonce": 1671122960,
+      "versionNonce": 1858195776,
       "verticalAlign": "top"
     },
     {
@@ -5475,9 +5480,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1578113283
+      "versionNonce": 1034236157
     },
     {
       "id": "src~1",
@@ -5540,9 +5545,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 118573429
+      "versionNonce": 1232623924
     },
     {
       "id": "src~2",
@@ -5593,9 +5598,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1475621405
+      "versionNonce": 1655837484
     },
     {
       "id": "src~3",
@@ -5646,9 +5651,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 680511216
+      "versionNonce": 298243444
     },
     {
       "id": "src~4",
@@ -5699,9 +5704,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1754439215
+      "versionNonce": 169596658
     },
     {
       "id": "src~5",
@@ -5748,9 +5753,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1912453475
+      "versionNonce": 1542876544
     },
     {
       "id": "src-swap",
@@ -5800,9 +5805,9 @@
       "strokeColor": "#212B36",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1831055848
+      "versionNonce": 1752010867
     },
     {
       "id": "t82",
@@ -5836,9 +5841,9 @@
       "strokeWidth": 1,
       "text": "Choices",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1277539489,
+      "versionNonce": 882163470,
       "verticalAlign": "top"
     },
     {
@@ -5875,9 +5880,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 47701319
+      "versionNonce": 1487441160
     },
     {
       "id": "t84",
@@ -5921,9 +5926,9 @@
       "strokeWidth": 1,
       "text": "Where do the logins live?",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1303898118,
+      "versionNonce": 2115051812,
       "verticalAlign": "top"
     },
     {
@@ -5958,9 +5963,9 @@
       "strokeWidth": 1,
       "text": "PICKED   one S3 object with all logins and their history\n+        one write lands a change of several logins, whole\n-        each save sends the whole file, and one bad write\n         could hurt every login: so a last check before it\nINSTEAD  rows in SSM: a save can stop half way\nINSTEAD  one object for each login: a rename touches two\nINSTEAD  DynamoDB: a new system, with no gain at 850\nSWITCH   the file passes 5 MB, or a save each second",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1952831862,
+      "versionNonce": 1611860365,
       "verticalAlign": "top"
     },
     {
@@ -5997,9 +6002,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 2073926276
+      "versionNonce": 968939855
     },
     {
       "id": "t87",
@@ -6043,9 +6048,9 @@
       "strokeWidth": 1,
       "text": "Two machines change one login. Who wins?",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 1870688192,
+      "versionNonce": 2061985350,
       "verticalAlign": "top"
     },
     {
@@ -6080,9 +6085,9 @@
       "strokeWidth": 1,
       "text": "PICKED   merge by field. The same field twice: a person\n         decides\n+        no password is lost in silence\n-        a clash waits for a person, and later changes of\n         that site wait too\nINSTEAD  the last writer wins: it loses a password (my\n         view)\nSWITCH   clashes are common (my view)",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 115546661,
+      "versionNonce": 940791798,
       "verticalAlign": "top"
     },
     {
@@ -6119,9 +6124,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 287185392
+      "versionNonce": 1458870312
     },
     {
       "id": "t90",
@@ -6165,9 +6170,9 @@
       "strokeWidth": 1,
       "text": "How is a key kept out of a program?",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 255630641,
+      "versionNonce": 2050180137,
       "verticalAlign": "top"
     },
     {
@@ -6175,8 +6180,8 @@
       "type": "text",
       "x": 1520,
       "y": 1711,
-      "width": 575,
-      "height": 158,
+      "width": 595,
+      "height": 180,
       "angle": 0,
       "autoResize": true,
       "backgroundColor": "transparent",
@@ -6193,18 +6198,18 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "PICKED   a stand-in in the program, a proxy that swaps it\n+        any header, any client, no address to change\n-        a Python proxy, and its certificate. It does not\n         stop spending on the right vendor\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox around each program: cannot nest\nSWITCH   vendors want signed requests (my view)",
+      "originalText": "PICKED   a stand-in in the program, a proxy that swaps it\n+        any client, any header with the key as plain text,\n         no address to change\n-        a Python proxy, and its certificate. It does not\n         stop spending on the right vendor\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox around each program: cannot nest\nSWITCH   vendors want signed requests (my view)",
       "roughness": 1,
       "roundness": null,
       "seed": 1549244829,
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "PICKED   a stand-in in the program, a proxy that swaps it\n+        any header, any client, no address to change\n-        a Python proxy, and its certificate. It does not\n         stop spending on the right vendor\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox around each program: cannot nest\nSWITCH   vendors want signed requests (my view)",
+      "text": "PICKED   a stand-in in the program, a proxy that swaps it\n+        any client, any header with the key as plain text,\n         no address to change\n-        a Python proxy, and its certificate. It does not\n         stop spending on the right vendor\nINSTEAD  a gateway address: each client must be told\nINSTEAD  a sandbox around each program: cannot nest\nSWITCH   vendors want signed requests (my view)",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
-      "versionNonce": 125690162,
+      "versionNonce": 1993058740,
       "verticalAlign": "top"
     },
     {
@@ -6241,9 +6246,9 @@
       "strokeColor": "#6741d9",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "updated": 1798706453927,
+      "updated": 1798707751381,
       "version": 1,
-      "versionNonce": 1041380204
+      "versionNonce": 1274781326
     },
     {
       "id": "t93",
@@ -6287,9 +6292,9 @@
       "strokeWidth": 1,
       "text": "May a write replace another value?",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751381,
       "version": 1,
-      "versionNonce": 1681207482,
+      "versionNonce": 1316782310,
       "verticalAlign": "top"
     },
     {
@@ -6324,9 +6329,9 @@
       "strokeWidth": 1,
       "text": "PICKED   not unless the caller says \"replace\"\n+        one rule, in one place\n-        each caller that means it must say so\nINSTEAD  a check in each tool: the next tool forgets\nINSTEAD  only add, never replace: each reader must learn it",
       "textAlign": "left",
-      "updated": 1798706453927,
+      "updated": 1798707751381,
       "version": 1,
-      "versionNonce": 670755579,
+      "versionNonce": 1417674403,
       "verticalAlign": "top"
     },
     {
@@ -6361,7 +6366,7 @@
       "strokeWidth": 1,
       "text": "This Mac",
       "textAlign": "left",
-      "updated": 1798706453920,
+      "updated": 1798707751372,
       "version": 1,
       "versionNonce": 1578102095,
       "verticalAlign": "top"
@@ -6398,7 +6403,7 @@
       "strokeWidth": 1,
       "text": "AWS, and the vendors",
       "textAlign": "left",
-      "updated": 1798706453921,
+      "updated": 1798707751372,
       "version": 1,
       "versionNonce": 1667258190,
       "verticalAlign": "top"
@@ -6437,7 +6442,7 @@
       "strokeWidth": 1,
       "text": "autobrowse",
       "textAlign": "center",
-      "updated": 1798706453921,
+      "updated": 1798707751373,
       "version": 1,
       "versionNonce": 871454819,
       "verticalAlign": "middle"
@@ -6476,7 +6481,7 @@
       "strokeWidth": 1,
       "text": "sealed folder",
       "textAlign": "center",
-      "updated": 1798706453923,
+      "updated": 1798707751376,
       "version": 1,
       "versionNonce": 514812091,
       "verticalAlign": "bottom"
@@ -6513,7 +6518,7 @@
       "strokeWidth": 1,
       "text": "B",
       "textAlign": "center",
-      "updated": 1798706453924,
+      "updated": 1798707751376,
       "version": 1,
       "versionNonce": 1679639419,
       "verticalAlign": "middle"
@@ -6552,7 +6557,7 @@
       "strokeWidth": 1,
       "text": "one S3 object",
       "textAlign": "center",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
       "versionNonce": 273601010,
       "verticalAlign": "middle"
@@ -6589,7 +6594,7 @@
       "strokeWidth": 1,
       "text": "A",
       "textAlign": "center",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
       "versionNonce": 890366515,
       "verticalAlign": "middle"
@@ -6628,7 +6633,7 @@
       "strokeWidth": 1,
       "text": "AWS SSM",
       "textAlign": "center",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
       "versionNonce": 1222953753,
       "verticalAlign": "bottom"
@@ -6665,7 +6670,7 @@
       "strokeWidth": 1,
       "text": "D",
       "textAlign": "center",
-      "updated": 1798706453924,
+      "updated": 1798707751377,
       "version": 1,
       "versionNonce": 1898572616,
       "verticalAlign": "middle"
@@ -6704,7 +6709,7 @@
       "strokeWidth": 1,
       "text": "audit",
       "textAlign": "center",
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
       "versionNonce": 728539366,
       "verticalAlign": "middle"
@@ -6743,7 +6748,7 @@
       "strokeWidth": 1,
       "text": "Weaver",
       "textAlign": "center",
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
       "versionNonce": 1854988281,
       "verticalAlign": "bottom"
@@ -6782,7 +6787,7 @@
       "strokeWidth": 1,
       "text": "a stand-in",
       "textAlign": "center",
-      "updated": 1798706453925,
+      "updated": 1798707751378,
       "version": 1,
       "versionNonce": 915789684,
       "verticalAlign": "bottom"
@@ -6821,7 +6826,7 @@
       "strokeWidth": 1,
       "text": "may it?",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
       "versionNonce": 567560021,
       "verticalAlign": "bottom"
@@ -6858,7 +6863,7 @@
       "strokeWidth": 1,
       "text": "put the real\nkey in",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
       "versionNonce": 2113931053,
       "verticalAlign": "middle"
@@ -6897,7 +6902,7 @@
       "strokeWidth": 1,
       "text": "the vendor",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751378,
       "version": 1,
       "versionNonce": 1959058079,
       "verticalAlign": "middle"
@@ -6934,7 +6939,7 @@
       "strokeWidth": 1,
       "text": "every request",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
       "versionNonce": 935680728,
       "verticalAlign": "middle"
@@ -6971,7 +6976,7 @@
       "strokeWidth": 1,
       "text": "yes",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
       "versionNonce": 1308072547,
       "verticalAlign": "middle"
@@ -7008,7 +7013,7 @@
       "strokeWidth": 1,
       "text": "HTTPS",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
       "versionNonce": 1525605395,
       "verticalAlign": "middle"
@@ -7045,7 +7050,7 @@
       "strokeWidth": 1,
       "text": "C",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
       "versionNonce": 975459085,
       "verticalAlign": "middle"
@@ -7084,7 +7089,7 @@
       "strokeWidth": 1,
       "text": "403, alert",
       "textAlign": "center",
-      "updated": 1798706453926,
+      "updated": 1798707751379,
       "version": 1,
       "versionNonce": 852819177,
       "verticalAlign": "bottom"
@@ -7123,7 +7128,7 @@
       "strokeWidth": 1,
       "text": "env files",
       "textAlign": "center",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
       "versionNonce": 1005764512,
       "verticalAlign": "bottom"
@@ -7160,7 +7165,7 @@
       "strokeWidth": 1,
       "text": "A",
       "textAlign": "center",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
       "versionNonce": 1098298822,
       "verticalAlign": "middle"
@@ -7197,7 +7202,7 @@
       "strokeWidth": 1,
       "text": "B",
       "textAlign": "center",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
       "versionNonce": 1209680334,
       "verticalAlign": "middle"
@@ -7234,7 +7239,7 @@
       "strokeWidth": 1,
       "text": "C",
       "textAlign": "center",
-      "updated": 1798706453927,
+      "updated": 1798707751380,
       "version": 1,
       "versionNonce": 1638222872,
       "verticalAlign": "middle"
@@ -7271,7 +7276,7 @@
       "strokeWidth": 1,
       "text": "D",
       "textAlign": "center",
-      "updated": 1798706453927,
+      "updated": 1798707751381,
       "version": 1,
       "versionNonce": 1276930739,
       "verticalAlign": "middle"

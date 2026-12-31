@@ -39,7 +39,7 @@ text(50, G, 'The key gate: a program uses a key that it does not have', 26)
 shape('wv', 'agent', 90, G + 110, 'Weaver'); shape('stand', 'key', 440, G + 110, 'a stand-in'); shape('g', 'gate', 860, G + 100, 'may it?'); shape('swap', 'step', 1240, G + 100, 'put the real\nkey in', width=230, height=100); shape('ven', 'api', 2830, G + 100, 'the vendor')
 arrow('wv', 'stand'); arrow('stand', 'g', 'every request'); arrow('g', 'swap', 'yes'); arrow('swap', 'ven', 'HTTPS'); mark('C', 416, G + 90)
 shape('no', 'bell', 1262, G + 280, '403, alert'); arrow('g', 'no', via=(1090, G + 170))
-text(50, G + 260, 'A model that reads web pages.\nA page could tell it to send its\nkeys away.', 18); text(400, G + 260, 'wsk_... in place of the\nkey. Worth nothing\nanywhere else.', 18)
+text(50, G + 260, 'A model that reads web pages.\nA page could tell it to send its\nkeys away.', 18); text(400, G + 260, 'wsk_... in place of the\nkey. Worth nothing\noff this Mac.', 18)
 text(740, G + 240, 'This stand-in, this program,\nthis host, and HTTPS.\nA no: nothing is sent.', 18)
 text(1560, G + 260, 'The gate holds the keys in memory. It opens the\nencrypted traffic only for 13 hosts of vendors, so\nthe program must trust its certificate.', 18)
 shape('src', 'code', 1300, G - 90, 'env files'); arrow('src', 'swap')
@@ -49,6 +49,6 @@ text(0, y, 'Choices', 32)
 choices(y + 70, [
  ('Where do the logins live?', 'one S3 object with all logins and their history', 'one write lands a change of several logins, whole', 'each save sends the whole file, and one bad write could hurt every login: so a last check before it', ['rows in SSM: a save can stop half way', 'one object for each login: a rename touches two', 'DynamoDB: a new system, with no gain at 850'], 'the file passes 5 MB, or a save each second'),
  ('Two machines change one login. Who wins?', 'merge by field. The same field twice: a person decides', 'no password is lost in silence', 'a clash waits for a person, and later changes of that site wait too', 'the last writer wins: it loses a password (my view)', 'clashes are common (my view)'),
- ('How is a key kept out of a program?', 'a stand-in in the program, a proxy that swaps it', 'any header, any client, no address to change', 'a Python proxy, and its certificate. It does not stop spending on the right vendor', ['a gateway address: each client must be told', 'a sandbox around each program: cannot nest'], 'vendors want signed requests (my view)'),
+ ('How is a key kept out of a program?', 'a stand-in in the program, a proxy that swaps it', 'any client, any header with the key as plain text, no address to change', 'a Python proxy, and its certificate. It does not stop spending on the right vendor', ['a gateway address: each client must be told', 'a sandbox around each program: cannot nest'], 'vendors want signed requests (my view)'),
  ('May a write replace another value?', 'not unless the caller says "replace"', 'one rule, in one place', 'each caller that means it must say so', ['a check in each tool: the next tool forgets', 'only add, never replace: each reader must learn it'])])
 done()

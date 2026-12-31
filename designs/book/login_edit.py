@@ -17,9 +17,9 @@ entity('L', 0, A, 'Login file, in S3', 'format, version', 'logins: site -> login
 entity('E', 0, A + 200, 'Edit', 'id: made once', 'at, by', 'sites: site -> its fields', 'field: was, now', 'withdrawn', width=400)
 r1, b1 = box('put', 500, A - 20, 'put(site, login)', 'check S3 for a newer file, 3 s at most\nedit = only the fields that differ from\n       what this caller had read:\n       { password: { was, now } }\nadd edit to the log, on this disk\nsend the log to S3, 10 s at most\nno answer? it stays in the log', width=520); dot(1, r1 - 30, A - 44); arrow('put', 'E')
 text(1120, A - 20, 'When is a put refused?', 24)
-text(1120, A + 26, '1. it was never read, and a login is there\n2. it brings back a value the field once had\n3. it has nothing new, but the login changed', 20)
-text(1120, A + 126, 'Then nothing is kept: ReadFirst. The caller\nreads again. replace: true skips this.', 18)
-text(1120, A + 200, 'Nothing sends the log by itself. The next change,\nor "creds push", takes it along.', 18)
+text(1120, A + 26, 'Only when the caller did not read it first, and\n1. a login is there that we never put\n2. it brings an old value back, or nothing new\n3. the login was removed since', 20)
+text(1120, A + 150, 'Then nothing is kept: ReadFirst. The caller\nreads again. replace: true skips this.', 18)
+text(1120, A + 216, 'Nothing sends the log by itself. The next change,\nor "creds push", takes it along.', 18)
 ya = choice('A', 1740, A - 20, 'Two changes of one login. How do they meet?', 'field by field, with what was and what is now', 'a new password and a new phone number both land', 'the same field twice is a clash. A person says which', ['the last one wins: a password is lost (my view)', 'refuse any change of a changed login: a password and a code never meet (my view)'], 'clashes are common (my view)', width=700)
 
 # 2. save
@@ -38,6 +38,7 @@ table(0, C + 46, [430, 420], [
  ('the field still has "was"', 'yes: write "now"'),
  ('the field has "now" already', 'yes, nothing to do'),
  ('something else is there', 'clash: it waits, and is told'),
+ ('passkeys, roles, details', 'merged item by item'),
  ('used recovery codes', 'taken out of any set'),
  ('a passkey counter', 'the higher one stays'),
  ('remove a login', 'only if it is the one I saw')], ('in S3 now', 'then'))
@@ -46,10 +47,10 @@ cr = table(930, C + 46, [420, 640], [
  ('before the log is written', 'nothing was kept, and put did not return'),
  ('after the log, before the PUT', 'the next save of any process sends it'),
  ('after the PUT, answer lost', 'its id is in the history: dropped, not done twice'),
- ('S3 is down for an hour', 'reads use the copy. Changes wait in the log'),
- ('the file in S3 is broken', 'saves stop. "rollback" puts an older file back')], ('when', 'then'))
+ ('S3 is down for an hour', 'reads use the copy and the log. Changes wait'),
+ ('the file in S3 is broken', 'saves stop. rollback: old logins, a new version')], ('when', 'then'))
 text(2080, C, 'The guard is one more pair of eyes', 24)
-text(2080, C + 46, 'All logins are in one file, so one bug in the\nmerge could hurt all of them. The guard\nshares no code with the merge. 13 checks: the\nversion is one higher, every login that no\nedit names is the same, no history is gone,\nand the packed bytes open to the same file.', 18)
+text(2080, C + 46, 'All logins are in one file, so one bug in the\nmerge could hurt all of them. The guard\nshares one small helper with it. 13 checks: the\nversion is one higher, every login that no\nedit names is the same, no history is gone,\nand the packed bytes open to the same file.', 18)
 
 # 3. local
 Y = max(cr, C + 330) + 70
