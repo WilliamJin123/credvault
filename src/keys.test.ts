@@ -833,7 +833,7 @@ describe("audit", () => {
     });
     await audit.record(use({ owner: "wren", keyId: keyId(sk("a")), reason: "search" }));
     await audit.record(use({ at: T1 }));
-    expect(await verifyChain(path)).toEqual({ rows: 3, unchained: 0, ok: true, brokenAt: null });
+    expect(await verifyChain(path)).toMatchObject({ rows: 3, unchained: 0, ok: true });
     const rows = await audit.recent(3);
     expect(rows[0]).not.toHaveProperty("keyId");
     expect(rows[1]).toMatchObject({ owner: "wren", keyId: keyId(sk("a")), reason: "search" });

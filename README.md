@@ -28,7 +28,7 @@ Why it is built this way: `ARCHITECTURE.md` (one card per hard-to-change choice 
 | `syncedEnvStore(local, shared)` | A machine's `.env` in front of the shared store: every put lands in both (local first, so a mint is never lost; a refused shared write still throws), reads prefer the local copy. A token minted on a laptop is on every machine. A refused shared write is remembered (`unshared`, `unsharedFile(path)`: names only), and the next put or `share()` sends it. |
 | `put(name, value, { expiresAt })` + `expiring(list, ms)` | Record when a token stops working. List what lapses soon, without decrypting anything. |
 | `put(name, value, { replace })`, `WouldReplace` | A put on a name that holds another value writes nothing and throws `WouldReplace` (the name, the held value's length, where; never a value). `replace: true` is the confirmation: code that owns the name sets it, a surface sets it after a person said yes. The same value again is no replace. `remove` on SSM copies the last value to `removed/NAME` first: SSM's delete takes every version. |
-| `fileAudit(path)` | Where each secret went, one hash-chained line per use. `verifyChain` finds any edit. |
+| `fileAudit(path)` | Where each secret went, one hash-chained line per use; several processes may write one file. `verifyChain` finds an edit, a dropped or a moved line, counts the breaks and says from which row the chain holds. It does not see lines cut off the end, or a whole chain made again. |
 | `canaryStore(store)` | Reading a tripwire credential records it, tells a person, and throws. |
 | `totp(seed)` | The current code from a TOTP seed. `findTotpSecret(pageText)` finds the seed on an enrollment page. |
 | `newPassword()` | 24 characters, every class, no look-alikes. |

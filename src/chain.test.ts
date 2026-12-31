@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ describe("chained ledger", () => {
     expect(a.prev).toBe("");
     expect(b.prev).toBe(a.hash);
     expect(b.hash).toBe(rowHash(a.hash, { n: 2, who: "y" }));
-    expect(await verifyChain(path)).toEqual({ rows: 2, unchained: 0, ok: true, brokenAt: null });
+    expect(await verifyChain(path)).toMatchObject({ rows: 2, unchained: 0, ok: true, breaks: 0 });
     // A new process picks the tip up from the file.
     const c = await chainedFile<{ n: number }>(path).append({ n: 3 });
     expect(c.prev).toBe(b.hash);
@@ -56,7 +56,46 @@ describe("chained ledger", () => {
       unchained: 0,
       ok: true,
       brokenAt: null,
+      breaks: 0,
+      soundFrom: 0,
     });
+  });
+
+  it("several writers of one file keep one chain", async () => {
+    const path = await fresh();
+    // Each has its own idea of the last hash, as two processes do.
+    const files = [1, 2, 3].map(() => chainedFile<{ n: number }>(path));
+    for (let n = 0; n < 5; n++) await Promise.all(files.map((f) => f.append({ n })));
+    expect(await verifyChain(path)).toMatchObject({ rows: 15, ok: true, breaks: 0 });
+  });
+
+  it("a line cut off by a crash is one break, and the chain goes on after it", async () => {
+    const path = await fresh();
+    const f = chainedFile<{ n: number }>(path);
+    const first = await f.append({ n: 1 });
+    await appendFile(path, '{"n":2,"pre');
+    const next = await f.append({ n: 3 });
+    expect(next.prev).toBe(first.hash);
+    await chainedFile<{ n: number }>(path).append({ n: 4 });
+    expect(await verifyChain(path)).toMatchObject({
+      rows: 4,
+      brokenAt: 1,
+      breaks: 1,
+      soundFrom: 2,
+    });
+  });
+
+  it("an old break does not hide a new one", async () => {
+    const path = await fresh();
+    const f = chainedFile<{ n: number }>(path);
+    for (const n of [0, 1, 2, 3, 4, 5]) await f.append({ n });
+    const lines = (await readFile(path, "utf8")).trim().split("\n");
+    // row 1 dropped: the row after it does not fit
+    await writeFile(path, `${[lines[0], ...lines.slice(2)].join("\n")}\n`);
+    expect(await verifyChain(path)).toMatchObject({ brokenAt: 1, breaks: 1, soundFrom: 1 });
+    const edited = lines.map((l, i) => (i === 4 ? l.replace('"n":4', '"n":9') : l));
+    await writeFile(path, `${[edited[0], ...edited.slice(2)].join("\n")}\n`);
+    expect(await verifyChain(path)).toMatchObject({ brokenAt: 1, breaks: 2, soundFrom: 4 });
   });
 
   it("a file from before chaining is bound by the first chained row", async () => {
@@ -64,7 +103,7 @@ describe("chained ledger", () => {
     const old = [JSON.stringify({ old: 1 }), JSON.stringify({ old: 2 })];
     await writeFile(path, `${old.join("\n")}\n`);
     await chainedFile<{ n: number }>(path).append({ n: 1 });
-    expect(await verifyChain(path)).toEqual({ rows: 3, unchained: 2, ok: true, brokenAt: null });
+    expect(await verifyChain(path)).toMatchObject({ rows: 3, unchained: 2, ok: true, breaks: 0 });
     const chained = (await readFile(path, "utf8")).trim().split("\n")[2] as string;
     // Insert, edit or prepend an old line: the prefix hash no longer matches.
     await writeFile(path, `${JSON.stringify({ old: 0 })}\n${old.join("\n")}\n${chained}\n`);

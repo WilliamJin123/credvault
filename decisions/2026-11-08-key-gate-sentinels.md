@@ -6,7 +6,7 @@ area: Trust
 replaces: []
 replaced_by: []
 covers: [src/gate/run.ts, src/gate/plan.ts, gate/addon.py]
-verified: 6721a5f
+verified: be9257a
 sources: [designs/2026-11-08-gate.md]
 ---
 ## Problem

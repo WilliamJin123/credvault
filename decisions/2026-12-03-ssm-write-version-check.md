@@ -7,7 +7,7 @@ replaces: []
 replaced_by: []
 extends: [2026-11-05-store-refuses-overwrite]
 covers: [src/env-store.ts]
-verified: b9f4687
+verified: be9257a
 sources: [William 2026-12-03 ("credvault writers, that is definitely an issue; an optimistic lock with the inline where check")]
 ---
 ## Problem
