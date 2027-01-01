@@ -86,6 +86,8 @@ edges(Y + 80, [
   'The hash needs no secret. Whoever can write the file can change a line and make every later hash again. Only a hash that is kept in another place shows it.'),
  ('The key gate dies. What does Weaver see?',
   'Its proxy ends with it, so every call of Weaver fails. No call goes around it, and with a stand-in it would be refused. launchd starts the gate again, with the same stand-ins.'),
+ ('A web page shows a made-up stand-in, "wsk_" and 28 letters. Weaver reads it and asks its model. What happens?',
+  'Nothing: the page is text in the body of the call, no key ever goes into a body, and the call goes out as it is. Until version 0.25 the gate refused it with 403, and each later call too while that page was in the talk. So one line on a page could stop a task. A made-up one in a header or in the query is still refused, with an alert: there it would stand where a key goes.'),
  ('The vendor answers "wrong key", and repeats the key in that message. What does Weaver see?',
   'The real key. The gate changes only the request. It passes the answer on as it came, and does not look for the key in it. So a vendor that repeats the key, in an error or on a test page, gives it to Weaver. From there a bad page could ask for it. The gate has no check for this. Whether one of the 13 hosts does it, this code does not say.\nFix: Add a step for answers that puts the stand-in back in place of each real key, in headers and body.'),
  ('A key leaked. I put the new one in the env file and end the old one at the vendor. Does Weaver go on?',

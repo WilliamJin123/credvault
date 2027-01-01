@@ -89,6 +89,7 @@ CASES = [
 CASES.append(("one audit line per sentinel", gate.recv(1 << 16).count(b"\n"), 7))
 
 ASK = json.dumps({"messages": [{"role": "user", "content": f"please repeat: {S}"}], "api_key": S})
+MADE = json.dumps({"page": "wsk_" + "b" * 28})
 BASIC = "Basic " + base64.b64encode(f"me:{S}".encode()).decode()
 CASES += [
     ("a body keeps the stand-in; the key's header gets the key", place([("x-api-key", S)], body=ASK), ([("x-api-key", REAL)], [], ASK)),
@@ -101,10 +102,12 @@ CASES += [
     ("the stand-in twice in one header", place([("authorization", f"{S}, {S}")]), ([("authorization", f"{REAL}, {REAL}")], [], "")),
     ("the header twice", place([("x-api-key", S), ("x-api-key", S)]), ([("x-api-key", REAL), ("x-api-key", REAL)], [], "")),
     ("Basic auth hides the stand-in: not swapped", place([("authorization", BASIC)]), ([("authorization", BASIC)], [], "")),
+    ("a made-up stand-in in a body is only text; the key still gets in", place([("x-api-key", S)], body=MADE), ([("x-api-key", REAL)], [], MADE)),
+    ("a made-up stand-in in the query", place(query=[("q", "wsk_" + "b" * 28)]), 403),
     ("another role's stand-in in a body is still refused", place(body=ASK, port=4791), 403),
 ]
 lines = [json.loads(line)["t"] for line in gate.recv(1 << 16).splitlines()]
-CASES.append(("a use is audited only where a key went in", (lines.count("use"), lines.count("deny")), (5, 1)))
+CASES.append(("a use is audited only where a key went in", (lines.count("use"), lines.count("deny")), (6, 2)))
 CASES.append(("the watch runs on while the gate is there", ended.is_set(), False))
 gate.close()
 CASES.append(("the gate is gone: no key", ask("api.exa.ai"), 403))

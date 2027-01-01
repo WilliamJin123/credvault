@@ -1136,6 +1136,26 @@ describe("history, canaries, the alert", () => {
     e.net = "lost";
     await expect(m.init({ logins: { x: pw("1") } })).resolves.toBeUndefined();
   });
+
+  it("the bucket is gone: init starts from the copy here, and never with fewer logins", async () => {
+    const w = await world({ x: pw("1"), y: pw("2") });
+    const had = await read(w.m2);
+    w.net = "down";
+    await w.m2.put("x", { ...had, password: "9" });
+    w.net = "ok";
+    w.s3.drop();
+    await expect(w.m1.init({ logins: {} })).rejects.toThrow(/2 logins/);
+    await expect(w.m1.init({ logins: { x: pw("1") } })).rejects.toThrow(/\(y\)/);
+    expect(await w.s3.read()).toBe("missing");
+    await w.m1.init();
+    w.later();
+    expect((await read(w.m1, "y")).password).toBe("2");
+    // another machine's change that waited lands on it, with the history kept
+    await w.m2.share();
+    expect(await w.password()).toBe("9");
+    expect((await w.doc()).history.x).toHaveLength(2);
+    expect(w.m2.status().waiting).toEqual([]);
+  });
 });
 
 describe("processes that share one local file", () => {

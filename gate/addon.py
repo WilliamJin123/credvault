@@ -119,7 +119,8 @@ def request(flow: http.HTTPFlow) -> None:
         except ValueError:
             body = None
         if body:
-            found.update(SENTINEL.findall(body))
+            # One that is not in the map is only text: a web page in a prompt can hold it, and no key goes in a body.
+            found.update(s for s in SENTINEL.findall(body) if s in KEYS)
     if not found:
         return
 

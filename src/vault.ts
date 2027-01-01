@@ -25,6 +25,7 @@ import {
   type FirstLogins,
   FORMAT,
   firstDoc,
+  GuardRefused,
   goesBack,
   guard,
   hasLanded,
@@ -222,7 +223,10 @@ export interface VaultCredentials extends CredentialStore {
     versionId: string,
     o?: { yes?: boolean },
   ): Promise<{ changes: { site: string; fields: string[] }[]; written: boolean }>;
-  /** Create the file in the bucket. Refused when there is one. */
+  /**
+   * Create the file in the bucket; refused when there is one. With nothing given: from the copy here, history
+   * and all, so call it on the machine with the highest `status().version`. Logins given must name every one held here.
+   */
   init(first?: FirstLogins): Promise<void>;
 }
 
@@ -919,10 +923,25 @@ export function vaultCredentials(o: VaultOptions): VaultCredentials {
     },
     fileVersions: () => within(SAVE_MS, (s) => remote.versions(s)),
     rollback,
-    async init(first = { logins: {} }) {
+    async init(first) {
       const at = new Date(clock.now()).toISOString();
-      const made = firstDoc(first, { id: randomUUID(), by: machine, at });
-      const doc = { ...made, version: (here().doc?.version ?? 0) + 1 };
+      const held = here().doc;
+      const version = (held?.version ?? 0) + 1;
+      // The new file has a higher version, so every machine takes it over its full copy.
+      const lost = Object.keys(held?.logins ?? {}).filter(
+        (site) => first && !own(first.logins, site),
+      );
+      if (lost.length)
+        throw new GuardRefused(
+          `this machine holds ${lost.length} logins that the new file would not have (${lost.slice(0, 5).join(", ")}${lost.length > 5 ? ", …" : ""}). init() with nothing given starts from the copy here`,
+        );
+      const doc =
+        held && !first
+          ? { ...held, version, savedAt: at, savedBy: machine }
+          : {
+              ...firstDoc(first ?? { logins: {} }, { id: randomUUID(), by: machine, at }),
+              version,
+            };
       const body = pack(doc);
       const etag = await within(SAVE_MS, (s) => remote.write(body, { create: true }, s)).catch(
         async (err) => {
